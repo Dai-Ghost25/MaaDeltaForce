@@ -179,16 +179,27 @@ class _ContextSink(ContextEventSink):
 # ---------- TaskRunner ----------
 
 class TaskRunner:
-    def __init__(self, device_name: str | None = None):
+    def __init__(
+        self,
+        device_name: str | None = None,
+        virtual: bool = False,
+        vd_res: tuple[int, int] | None = None,
+        vd_app: str | None = None,
+    ):
         self.cfg = get_config()
 
         if device_name is None:
+            device_name = os.environ.get("MDF_DEVICE") or None
+        if device_name is None:
             device_name = _discover_active_device(self.cfg)
 
-        # 解析：别名 / 地址 / 自动注册
         self.device_name = device_name
         self.device = resolve_device(device_name)
         self.adb_address = self.device["adb_address"]
+
+        self.virtual = virtual
+        self.vd_res = vd_res or (1280, 720)
+        self.vd_app = vd_app or "com.tencent.tmgp.dfm"
 
         self.notifier = DingTalkNotifier(
             webhook=self.cfg.webhook,
@@ -210,32 +221,30 @@ class TaskRunner:
 
     # ---- 初始化 ----
 
-    # core/task_runner.py (片段)
+    # core/task_runner.py
     def _init_controller(self):
         adb = self.cfg.adb_path or "adb"
         addr = self.adb_address
 
-        vd = self.device.get("virtual_display") or {}
-        if vd:
-            import os
-            if os.environ.get("MDF_NO_AUTO_VD"):
-                sf_id = vd.get("sf_id")
-                mdisplay_id = vd.get("mdisplay_id")
-                if sf_id is None or mdisplay_id is None:
-                    raise RuntimeError(
-                        f"虚拟屏 [{self.device_name}] 未同步 ID，"
-                        "且 MDF_NO_AUTO_VD=1 已禁用自动引导；"
-                        "请先跑 tools/vd_launch.py"
-                    )
-                logger.info(f"连接虚拟屏 [{self.device_name}] sf_id={sf_id}, mdisplay_id={mdisplay_id}（跳过自动引导）")
-            else:
-                from core.vd_bootstrap import ensure_virtual_display
-                logger.info(f"引导虚拟屏 [{self.device_name}]...")
-                sf_id, mdisplay_id = ensure_virtual_display(
-                    self.device_name, self.device,
-                    log_fn=lambda m: logger.info(m),
-                )
-                logger.info(f"虚拟屏 [{self.device_name}] 就绪: sf_id={sf_id}, mdisplay_id={mdisplay_id}")
+        if self.virtual:
+            # 构造虚拟屏配置（不再从 devices.yaml 读）
+            vd_cfg = {
+                "app": self.vd_app,
+                "resolution": list(self.vd_res),
+            }
+            device_for_vd = {
+                "adb_address": addr,
+                "description": f"{self.device_name} 虚拟屏",
+                "virtual_display": vd_cfg,
+            }
+
+            from core.vd_bootstrap import ensure_virtual_display
+            logger.info(f"引导虚拟屏 [{self.device_name}@vd]...")
+            sf_id, mdisplay_id = ensure_virtual_display(
+                f"{self.device_name}@vd", device_for_vd,
+                log_fn=lambda m: logger.info(m),
+            )
+            logger.info(f"虚拟屏 [{self.device_name}@vd] 就绪: sf_id={sf_id}, mdisplay_id={mdisplay_id}")
 
             from core.vd_controller import VirtualDisplayController
             self.controller = VirtualDisplayController(
@@ -244,11 +253,13 @@ class TaskRunner:
             )
             job = self.controller.post_connection().wait()
             if not job.succeeded:
-                raise RuntimeError(f"虚拟屏连接失败: [{self.device_name}]")
-            logger.info(f"虚拟屏 [{self.device_name}] 连接成功")
+                raise RuntimeError(f"虚拟屏连接失败: [{self.device_name}@vd]")
+            logger.info(f"虚拟屏 [{self.device_name}@vd] 连接成功")
             return
 
+        # 主屏模式
         logger.info(f"连接设备 [{self.device_name}] {addr} (adb={adb})")
+        from maa.controller import AdbController
         self.controller = AdbController(
             adb_path=adb,
             address=addr,
@@ -277,10 +288,10 @@ class TaskRunner:
         from core.coords import get_coord_store
         from core.template_resizer import resize_templates
 
-        self._coord_store = get_coord_store(self.device_name)
+        self._coord_store = get_coord_store(self.device_name, virtual=self.virtual)
 
         # 非虚拟屏：必须检测成功
-        if not self.device.get("virtual_display"):
+        if not self.virtual:
             detected_w = self._detect_image_width()
             if not detected_w:
                 raise RuntimeError(
@@ -568,23 +579,26 @@ def _discover_active_device(cfg) -> str:
 _runners: dict[str, TaskRunner] = {}
 
 
-def get_runner(device_name: str | None = None) -> TaskRunner:
-    """
-    device_name 可以是: 别名 / IP:port / USB 序列号 / None（自动发现）
-    优先级: 参数 device_name > 环境变量 MDF_DEVICE > 配置文件 > adb 自动发现
-    """
-    # 1. 显式参数最优先
-    # 2. 环境变量（CLI -D 通过它传递）
+def get_runner(
+    device_name: str | None = None,
+    virtual: bool = False,
+    vd_res: tuple[int, int] | None = None,
+    vd_app: str | None = None,
+) -> TaskRunner:
     if device_name is None:
         device_name = os.environ.get("MDF_DEVICE") or None
-
-    # 3. 配置文件和自动发现
     if device_name is None:
         device_name = _discover_active_device(get_config())
 
     dev = resolve_device(device_name)
-    key = dev["name"]
+    base_name = dev["name"]
+    key = f"{base_name}@vd" if virtual else base_name
 
     if key not in _runners:
-        _runners[key] = TaskRunner(device_name=key)
+        _runners[key] = TaskRunner(
+            device_name=base_name,
+            virtual=virtual,
+            vd_res=vd_res,
+            vd_app=vd_app,
+        )
     return _runners[key]

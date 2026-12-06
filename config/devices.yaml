@@ -10,8 +10,8 @@ devices:
     adb_address: 192.168.1.163:5555
     description: iQOO手机,可用于测试有边距设备
     margin: {left: 50, right: 51}
-  S9_vd:
-    adb_address: 192.168.1.169:5555
-    description: 虚拟屏 1280x720
-    virtual_display:
-      app: com.tencent.tmgp.dfm
+  # S9_vd:
+  #   adb_address: 192.168.1.169:5555
+  #   description: 虚拟屏 1280x720
+  #   virtual_display:
+  #     app: com.tencent.tmgp.dfm

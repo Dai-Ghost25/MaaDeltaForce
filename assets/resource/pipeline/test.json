@@ -1,16 +1,41 @@
 {
     "1test1":{
-        "recognition":"TemplateMatch",
-        "template":"下车.jpg",
+        "next":[
+            
+        ]
+    },
+    "1test2":{
+        "recognition":"OCR",
+        "expected":"设置"
+    },
+    "1test3":{
+        "recognition": "TemplateMatch",
+        "template": "下车.jpg",
         "roi": [1128, 152, 85, 54],
         "_anchor": "center",
         "threshold": 0.5
     },
-    "1test2":{
-        "recognition":"OCR",
-        "expected":""
+    "1test4":{
+        
     },
-    "1test3":{
-        "next":["点击头像查看全面战场战绩"]
+    "冒烟":{
+        "next":[
+            "冒烟-滑动"
+        ]
+    },
+    "冒烟-滑动":{
+        "action":"Swipe",
+        "begin":[200,200,0,0],
+        "end":[400,200,0,0],
+        "duration":1000,
+        "next":[
+            "冒烟-滑动-next"
+        ]
+    },
+    "冒烟-滑动-next":{
+        "action":"Swipe",
+        "begin":[400,200,0,0],
+        "end":[200,200,0,0],
+        "duration":1000
     }
 }

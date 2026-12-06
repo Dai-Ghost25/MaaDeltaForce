@@ -159,27 +159,6 @@ TASKS = {
                 }
         },
     },
-    "测试":{
-        "label": "test",
-        "description": "测试用",
-        "entry": "1test3",
-        "enabled": True,
-        "notify": "report",
-        "watch_nodes": {
-            "曼德尔砖累计积分": {
-                "label": "曼德尔砖",
-                "strip_prefix": "累计积分：",
-                "headline": True,          # ← 上标题
-            },
-            "曼德尔砖周上限": {
-                "label": "曼德尔砖",
-                "value": "已达周上限",
-                "headline": True,          # ← 上标题
-            },
-            "读取全面战场战绩输赢": {"label": "输赢"},   # 不上标题
-            "读取全面战场战绩得分": {"label": "得分"},
-        },
-    },
     "交易行": {
         "label": "交易行",
         "description": "交易行自动购买物品",
@@ -189,6 +168,13 @@ TASKS = {
             "识别价格": "text",
             }
     },
+    "冒烟测试":{
+        "label": "test",
+        "description": "小测一下",
+        "entry": "冒烟",
+        "enabled": True,
+        "notify": "none"
+    }
 }
 
 

@@ -26,8 +26,9 @@ class DeviceProfile:
 
 
 class CoordStore:
-    def __init__(self, device_name: str):
+    def __init__(self, device_name: str, virtual: bool = False):
         self.device_name = device_name
+        self.virtual = virtual
         self.profile = DeviceProfile()
         self.template_map: dict[str, str] = {}
         self.base_tolerance = 5
@@ -46,10 +47,10 @@ class CoordStore:
         m_left = int(margin.get("left", 0))
         m_right = int(margin.get("right", 0))
 
-        if device_cfg.get("virtual_display"):
-            # 虚拟屏：内置 1280×720，恒等映射，不检测
+        if self.virtual:
+            # 虚拟屏：内置 1280×720，恒等映射
             self.profile = DeviceProfile(
-                name="virtual_1280x720",
+                name=f"{self.device_name} 虚拟屏",
                 resolution=(1280, 720),
                 game_rect=(0, 0, 1280, 720),
                 margin_left=0,
@@ -262,7 +263,8 @@ class CoordStore:
 _store_cache: dict[str, CoordStore] = {}
 
 
-def get_coord_store(device_name: str) -> CoordStore:
-    if device_name not in _store_cache:
-        _store_cache[device_name] = CoordStore(device_name)
-    return _store_cache[device_name]
+def get_coord_store(device_name: str, virtual: bool = False) -> CoordStore:
+    key = f"{device_name}@vd" if virtual else device_name
+    if key not in _store_cache:
+        _store_cache[key] = CoordStore(device_name, virtual=virtual)
+    return _store_cache[key]

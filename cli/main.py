@@ -100,7 +100,13 @@ def cmd_run(args):
 
     repeat = args.repeat if args.repeat is not None else 1
     interval = args.interval if args.interval is not None else 5.0
-    runner = get_runner()
+    vd_res = _parse_vd_res(args.vd_res) if args.vd else None
+    runner = get_runner(
+        args.device,
+        virtual=args.vd,
+        vd_res=vd_res,
+        vd_app=args.vd_app,
+    )
 
     total_runs = 0
     total_success = 0
@@ -605,13 +611,19 @@ def _confirm_if_unlimited(box) -> bool:
     return True
 
 
-def _session_loop(box, notify=None):
+def _session_loop(box, notify=None, args=None):
     from core.session import run_session
 
     if not _confirm_if_unlimited(box):
         return 1
 
-    runner = get_runner()
+    vd_res = _parse_vd_res(args.vd_res) if (args and args.vd) else None
+    runner = get_runner(
+        args.device if args else None,
+        virtual=args.vd if args else False,
+        vd_res=vd_res,
+        vd_app=args.vd_app if args else None,
+    )
     result = run_session(runner, box, notify=notify)
 
     if result.stop_reason == "error":
@@ -794,7 +806,7 @@ def cmd_session_run(args):
         print("\n（--dry-run：没有连接设备，也没有执行任何任务）")
         return 0
 
-    return _session_loop(box, notify=box.notify)
+    return _session_loop(box, notify=box.notify, args=args)
 
 
 # ---------- 定时任务 ----------
@@ -902,10 +914,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument(
-        "--no-auto-vd", action="store_true",
-        help="禁用虚拟屏自动引导（默认检测到 virtual_display 字段会自动确保 scrcpy 在跑）"
+        "--vd", action="store_true",
+        help="使用虚拟屏（需配合 -D 指定物理设备）"
     )
-
+    parser.add_argument(
+        "--vd-res", default="1280x720", metavar="WxH",
+        help="虚拟屏分辨率，默认 1280x720"
+    )
+    parser.add_argument(
+        "--vd-app", default=None, metavar="包名",
+        help="虚拟屏启动的应用包名，默认 com.tencent.tmgp.dfm"
+    )
+    
     sub = parser.add_subparsers(dest="command", required=True)
 
     # ---- list / show ----
@@ -1035,12 +1055,17 @@ def _apply_maa_log_level(level: int):
     except Exception:
         pass
 
+def _parse_vd_res(s: str) -> tuple[int, int]:
+    try:
+        w, h = s.lower().split("x")
+        return int(w), int(h)
+    except (ValueError, AttributeError):
+        print(f"错误: --vd-res 格式应为 WxH，如 1280x720，收到: {s}")
+        return (1280, 720)
+
 def main():
     parser = build_parser()
     args = parser.parse_args()
-
-    if args.no_auto_vd:
-        os.environ["MDF_NO_AUTO_VD"] = "1"
 
     # Python 日志：-v 优先于 --log-level
     python_level = "debug" if args.verbose > 0 else args.log_level
