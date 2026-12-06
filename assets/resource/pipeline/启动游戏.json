@@ -20,12 +20,16 @@
     "QQ登录":{
         "recognition":"OCR",
         "expected": "QQ登录",
-        "roi":[668, 568, 72, 25],
+        "roi":[742,549,81,31],
         "action":"Click",
         "timeout":20000,
+        "pre_delay":1500,
+        "post_delay":1500,
         "next":[
-            "切换账号",
-            "进入烽火地带"
+            "QQ点击同意",
+            // "切换账号",
+            "进入烽火地带",
+            "QQ登录"
         ]
     },
     "切换账号":{
@@ -58,7 +62,7 @@
     "QQ点击同意":{
         "recognition":"OCR",
         "expected": "同意",
-        "roi":[555, 534, 39, 62],
+        "roi":[613,555,48,32],
         "action":"Click",
         "next":[
             "QQ再次同意"
@@ -67,22 +71,26 @@
     "QQ再次同意":{
         "recognition":"OCR",
         "expected": "同意",
-        "roi":[555, 534, 39, 62],
+        "roi":[613,538,48,32],
         "action":"Click",
         "post_delay": 5000,
+        "timeout":50000,
         "next":[
+            "[JumpBack]存在未下载的资源",
+            "你已经在[长弓溪谷-常规]中",
             "进入烽火地带"
         ]
     },
     "进入烽火地带":{
         "recognition":"OCR",
         "expected": "烽火地带",
-        "roi":[25,575,320,75],
+        "roi":[23,617,364,61],
         "action":"Click",
-        "timeout":20000,
+        "timeout":50000,
         "next":[
             "进入烽火地带",
             "关闭广告",
+            "[JumpBack]存在未下载的资源",
             "识别改枪台为主页"
         ]
     },
@@ -93,12 +101,16 @@
         "action":"Click",
         "next":[
             "关闭广告",
+            "[JumpBack]存在未下载的资源",
             "识别改枪台为主页"
         ]
     },
     "识别改枪台为主页":{
         "recognition":"OCR",
         "expected": "改枪台",
-        "roi":[596, 658, 65, 26]
+        "roi":[663,652,70,31],
+        "next":[
+            "[Anchor]Login_Done"
+        ]
     }
 }

@@ -1,0 +1,13 @@
+{
+    "异常处理-识别返回按钮":{
+        "recognition": "TemplateMatch",
+        "template": "返回按钮.jpg",
+        "roi":[15, 18, 26, 29],
+        "action":"Click",
+        "next":[
+            "异常处理-识别返回按钮",
+            "[Anchor]A"
+        ]
+
+    }
+}

@@ -196,9 +196,10 @@ TASKS = {
 # ---------- settings.txt 读取 ----------
 
 def _parse_settings(path: Path) -> dict:
-    config = {}
+    """文件不存在返回空 dict，不报错"""
+    config: dict = {}
     if not path.is_file():
-        raise FileNotFoundError(f"配置文件不存在: {path}")
+        return config
 
     current_key = None
     with open(path, "r", encoding="utf-8") as f:
@@ -219,19 +220,34 @@ def _parse_settings(path: Path) -> dict:
 # ---------- 对外接口 ----------
 
 class Config:
-    """配置容器，一次加载，全局复用"""
+    """配置容器，一次加载，全局复用。所有字段可选。"""
 
     def __init__(self):
         self.raw = _parse_settings(SETTINGS_FILE)
 
-        # 通知
-        self.webhook = self._require("dingtalk_webhook")
-        self.secret = self.raw.get("dingtalk_secret", "")
+        # ---- 通知（可选）----
+        self.webhook = self.raw.get("dingtalk_webhook", "").strip()
+        self.secret = self.raw.get("dingtalk_secret", "").strip()
+        self.notify_enabled = bool(self.webhook)
 
-        # ADB 可执行文件路径（通用，不随设备变）
-        self.adb_path = self.raw.get("adb_path", "adb")
+        # ---- ADB ----
+        self.adb_path = self.raw.get("adb_path", "adb").strip() or "adb"
 
-        # 路径
+        # ---- 默认设备（可选）----
+        # 兼容旧字段 device_addr
+        self.default_device = (
+            self.raw.get("default_device", "").strip()
+            or self.raw.get("device_addr", "").strip()
+            or None
+        )
+
+        # ---- 全局参数 ----
+        try:
+            self.base_tolerance = int(self.raw.get("base_tolerance", "5"))
+        except ValueError:
+            self.base_tolerance = 5
+
+        # ---- 路径 ----
         self.project_root = PROJECT_ROOT
         self.resource_dir = RESOURCE_DIR
         self.pipeline_dir = PIPELINE_DIR
@@ -239,13 +255,8 @@ class Config:
         self.deps_bin_dir = DEPS_BIN_DIR
         self.coords_dir = COORDS_DIR
 
-        # 任务清单
+        # ---- 任务清单 ----
         self.tasks = TASKS
-
-    def _require(self, key: str) -> str:
-        if key not in self.raw or not self.raw[key]:
-            raise ValueError(f"settings.txt 缺少必要配置项: {key}")
-        return self.raw[key]
 
     def get_task(self, name: str) -> dict:
         if name not in self.tasks:

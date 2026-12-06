@@ -1,6 +1,7 @@
 # core/task_runner.py
 import time
 import logging
+import os
 
 from maa.tasker import Tasker, TaskerEventSink
 from maa.context import Context, ContextEventSink
@@ -13,6 +14,11 @@ from core.notify import DingTalkNotifier
 from core import formatter
 
 logger = logging.getLogger(__name__)
+
+from core.device_config import (
+    get_active_device_name, resolve_device, DeviceConfigError,
+)
+from core.device_discovery import detect_devices, select_default, DeviceDiscoveryError
 
 
 # ---------- 事件监听：任务级 ----------
@@ -170,8 +176,14 @@ class _ContextSink(ContextEventSink):
 class TaskRunner:
     def __init__(self, device_name: str | None = None):
         self.cfg = get_config()
-        self.device_name = device_name or get_active_device_name()
-        self.device = get_device(self.device_name)
+
+        if device_name is None:
+            device_name = _discover_active_device(self.cfg)
+
+        # 解析：别名 / 地址 / 自动注册
+        self.device_name = device_name
+        self.device = resolve_device(device_name)
+        self.adb_address = self.device["adb_address"]
 
         self.notifier = DingTalkNotifier(
             webhook=self.cfg.webhook,
@@ -195,7 +207,7 @@ class TaskRunner:
 
     def _init_controller(self):
         adb = self.cfg.adb_path or "adb"
-        addr = self.device["adb_address"]
+        addr = self.adb_address
         logger.info(f"连接设备 [{self.device_name}] {addr} (adb={adb})")
         self.controller = AdbController(
             adb_path=adb,
@@ -445,14 +457,54 @@ class TaskRunner:
         self.notifier.flush()
 
 
+def _discover_active_device(cfg) -> str:
+    """
+    无 -D 时的设备确定逻辑:
+      1. settings.txt default_device（含旧字段 device_addr）
+      2. devices.yaml default
+      3. adb devices 自动发现（严格模式）
+    """
+    # 1. settings
+    if cfg.default_device:
+        logger.info(f"[设备] 使用 settings 配置的默认设备: {cfg.default_device}")
+        return cfg.default_device
+
+    # 2. devices.yaml default
+    from core.device_config import get_default_device_name
+    default = get_default_device_name()
+    if default:
+        logger.info(f"[设备] 使用 devices.yaml 的默认设备: {default}")
+        return default
+
+    # 3. 自动发现
+    logger.info("[设备] 未配置默认设备，开始 adb 扫描...")
+    devices = detect_devices(cfg.adb_path)
+    selected = select_default(devices)
+    return selected.serial
+
+
 # ---------- 多设备单例 ----------
 
 _runners: dict[str, TaskRunner] = {}
 
 
 def get_runner(device_name: str | None = None) -> TaskRunner:
-    """按设备名缓存 TaskRunner。不传则用当前 active device。"""
-    key = device_name or get_active_device_name()
+    """
+    device_name 可以是: 别名 / IP:port / USB 序列号 / None（自动发现）
+    优先级: 参数 device_name > 环境变量 MDF_DEVICE > 配置文件 > adb 自动发现
+    """
+    # 1. 显式参数最优先
+    # 2. 环境变量（CLI -D 通过它传递）
+    if device_name is None:
+        device_name = os.environ.get("MDF_DEVICE") or None
+
+    # 3. 配置文件和自动发现
+    if device_name is None:
+        device_name = _discover_active_device(get_config())
+
+    dev = resolve_device(device_name)
+    key = dev["name"]
+
     if key not in _runners:
         _runners[key] = TaskRunner(device_name=key)
     return _runners[key]
