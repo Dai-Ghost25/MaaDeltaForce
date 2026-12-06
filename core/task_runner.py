@@ -279,7 +279,20 @@ class TaskRunner:
 
         self._coord_store = get_coord_store(self.device_name)
 
-        TEMPLATE_NATIVE_W = 1280   # 模板长边
+        # 非虚拟屏：必须检测成功
+        if not self.device.get("virtual_display"):
+            detected_w = self._detect_image_width()
+            if not detected_w:
+                raise RuntimeError(
+                    f"设备 [{self.device_name}] 无法检测图像分辨率。\n"
+                    f"可能原因：\n"
+                    f"  1. 游戏未横屏运行（请进入游戏横屏界面后重试）\n"
+                    f"  2. 截图管道异常（检查 ADB 连接）\n"
+                    f"  3. 设备处于锁屏/黑屏状态"
+                )
+            self._coord_store.set_image_width(detected_w)
+
+        TEMPLATE_NATIVE_W = 1280
         gx_b, gy_b, gw_b, gh_b = self._coord_store._game_rect_in_base()
         img_w = round(gw_b)
         scale = img_w / TEMPLATE_NATIVE_W
@@ -291,18 +304,45 @@ class TaskRunner:
             dst_dir = self.cfg.project_root / "debug" / "templates" / f"{self.device_name}_w{img_w}"
             self._coord_store.template_map = resize_templates(src_dir, dst_dir, scale)
 
-        # logger.info("[templates] 已禁用模板缩放，使用原图")
-
         self._coord_override = self._coord_store.build_override(self.cfg.pipeline_dir)
         logger.info(
             f"坐标 override 构建完成: {len(self._coord_override)} 个节点 "
             f"(profile={self._coord_store.profile.name}, img_w={img_w}, "
             f"templates={len(self._coord_store.template_map)})"
         )
-        # logger.info(
-        # f"坐标 override 构建完成: {len(self._coord_override)} 个节点 "
-        # f"(profile={self._coord_store.profile.name}, templates=原始)"
-        # )
+
+    def _detect_image_width(self, retries: int = 5, interval: float = 1.0) -> int | None:
+        """
+        从 Maa 截图检测图像空间宽度。
+        重试 5 次（共 ~5s），只接受横屏截图（w > h）。
+        """
+        import time
+
+        for attempt in range(1, retries + 1):
+            try:
+                job = self.controller.post_screencap()
+                job.wait()
+                img = job.get()
+                if img is None or not hasattr(img, "shape") or len(img.shape) < 2:
+                    logger.debug(f"[coords] 截图返回空 (attempt {attempt}/{retries})")
+                    time.sleep(interval)
+                    continue
+
+                h, w = img.shape[:2]
+                if w > h:
+                    logger.debug(f"[coords] 截图检测: {w}x{h}")
+                    return int(w)
+
+                logger.warning(
+                    f"[coords] 截图是竖屏 {w}x{h} (attempt {attempt}/{retries})，"
+                    f"等待游戏横屏..."
+                )
+                time.sleep(interval)
+            except Exception as e:
+                logger.debug(f"[coords] 截图检测异常 (attempt {attempt}/{retries}): {e}")
+                time.sleep(interval)
+
+        return None
 
     def _merge_override(self, user_override: dict | None) -> dict:
         merged: dict[str, dict] = {}

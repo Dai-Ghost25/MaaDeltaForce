@@ -42,8 +42,12 @@ class CoordStore:
         except DeviceConfigError:
             device_cfg = {}
 
-        # 虚拟屏：内置 1280×720 profile（恒等映射，坐标直通）
+        margin = device_cfg.get("margin") or {}
+        m_left = int(margin.get("left", 0))
+        m_right = int(margin.get("right", 0))
+
         if device_cfg.get("virtual_display"):
+            # 虚拟屏：内置 1280×720，恒等映射，不检测
             self.profile = DeviceProfile(
                 name="virtual_1280x720",
                 resolution=(1280, 720),
@@ -52,10 +56,17 @@ class CoordStore:
                 margin_right=0,
             )
         else:
-            self.profile = self._parse_profile(device_cfg)
+            # 非虚拟屏：占位 profile，resolution 由 set_image_width 覆盖
+            self.profile = DeviceProfile(
+                name=str(device_cfg.get("description", "default")),
+                resolution=(BASE_W, BASE_H),
+                game_rect=(0, 0, BASE_W, BASE_H),
+                margin_left=m_left,
+                margin_right=m_right,
+            )
 
         self.base_tolerance = get_config().base_tolerance
-
+    
     @staticmethod
     def _parse_profile(device_cfg: dict) -> DeviceProfile:
         res = device_cfg.get("resolution")
@@ -77,6 +88,21 @@ class CoordStore:
             margin_right=int(margin.get("right", 0)),
         )
 
+    def set_image_width(self, img_w: int):
+        """
+        用 Maa 截图的图像空间宽度设置 profile。
+        非虚拟屏必须在 _init_coords 里调用。
+        逻辑：resolution=(img_w, 720)，base_scale = 720/min(img_w,720) = 1.0
+        game_rect 默认铺满 (0,0,img_w,720)；如用户填了自定义 game_rect（图像空间），保留。
+        """
+        self.profile.resolution = (img_w, 720)
+
+        # 占位默认值是 (0,0,1280,720)，视为"未自定义"
+        if self.profile.game_rect == (0, 0, BASE_W, BASE_H):
+            self.profile.game_rect = (0, 0, img_w, 720)
+
+        logger.info(f"[coords] 设备 {self.device_name} 图像空间: {img_w}x720")
+    
     # ---- 坐标变换（保持不变） ----
 
     def _base_scale(self) -> float:
