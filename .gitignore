@@ -40,3 +40,7 @@ tools/
 
 # MaaFramework，通过init或手动下载
 deps/
+# 调试残留
+*.bak
+vd_test*.png
+assets/config/

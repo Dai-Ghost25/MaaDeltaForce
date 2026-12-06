@@ -13,6 +13,11 @@ from core.device_config import get_active_device_name, get_device
 from core.notify import DingTalkNotifier
 from core import formatter
 
+from core.device_config import (
+    get_active_device_name, resolve_device, DeviceConfigError,
+)
+from core.device_discovery import detect_devices, select_default, DeviceDiscoveryError
+
 logger = logging.getLogger(__name__)
 
 from core.device_config import (
@@ -205,9 +210,44 @@ class TaskRunner:
 
     # ---- 初始化 ----
 
+    # core/task_runner.py (片段)
     def _init_controller(self):
         adb = self.cfg.adb_path or "adb"
         addr = self.adb_address
+
+        vd = self.device.get("virtual_display") or {}
+        if vd:
+            import os
+            if os.environ.get("MDF_NO_AUTO_VD"):
+                sf_id = vd.get("sf_id")
+                mdisplay_id = vd.get("mdisplay_id")
+                if sf_id is None or mdisplay_id is None:
+                    raise RuntimeError(
+                        f"虚拟屏 [{self.device_name}] 未同步 ID，"
+                        "且 MDF_NO_AUTO_VD=1 已禁用自动引导；"
+                        "请先跑 tools/vd_launch.py"
+                    )
+                logger.info(f"连接虚拟屏 [{self.device_name}] sf_id={sf_id}, mdisplay_id={mdisplay_id}（跳过自动引导）")
+            else:
+                from core.vd_bootstrap import ensure_virtual_display
+                logger.info(f"引导虚拟屏 [{self.device_name}]...")
+                sf_id, mdisplay_id = ensure_virtual_display(
+                    self.device_name, self.device,
+                    log_fn=lambda m: logger.info(m),
+                )
+                logger.info(f"虚拟屏 [{self.device_name}] 就绪: sf_id={sf_id}, mdisplay_id={mdisplay_id}")
+
+            from core.vd_controller import VirtualDisplayController
+            self.controller = VirtualDisplayController(
+                adb_path=adb, address=addr,
+                sf_id=int(sf_id), mdisplay_id=int(mdisplay_id),
+            )
+            job = self.controller.post_connection().wait()
+            if not job.succeeded:
+                raise RuntimeError(f"虚拟屏连接失败: [{self.device_name}]")
+            logger.info(f"虚拟屏 [{self.device_name}] 连接成功")
+            return
+
         logger.info(f"连接设备 [{self.device_name}] {addr} (adb={adb})")
         self.controller = AdbController(
             adb_path=adb,

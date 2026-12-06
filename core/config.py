@@ -188,8 +188,6 @@ TASKS = {
         "watch_nodes": {
             "识别价格": "text",
     },
-},
-    
 }
 
 

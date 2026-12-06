@@ -901,6 +901,11 @@ def build_parser() -> argparse.ArgumentParser:
             "不指定则按 settings.default_device → devices.yaml default → adb 自动发现 的顺序确定"
     )
 
+    parser.add_argument(
+        "--no-auto-vd", action="store_true",
+        help="禁用虚拟屏自动引导（默认检测到 virtual_display 字段会自动确保 scrcpy 在跑）"
+    )
+
     sub = parser.add_subparsers(dest="command", required=True)
 
     # ---- list / show ----
@@ -1033,6 +1038,9 @@ def _apply_maa_log_level(level: int):
 def main():
     parser = build_parser()
     args = parser.parse_args()
+
+    if args.no_auto_vd:
+        os.environ["MDF_NO_AUTO_VD"] = "1"
 
     # Python 日志：-v 优先于 --log-level
     python_level = "debug" if args.verbose > 0 else args.log_level
