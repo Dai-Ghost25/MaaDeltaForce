@@ -158,28 +158,6 @@ def _load_devices() -> dict:
     with open(DEVICES_FILE, "r", encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
-
-def _save_devices(cfg: dict):
-    bak = DEVICES_FILE.with_suffix(".yaml.bak")
-    if DEVICES_FILE.is_file():
-        bak.write_bytes(DEVICES_FILE.read_bytes())
-    with open(DEVICES_FILE, "w", encoding="utf-8") as f:
-        yaml.dump(cfg, f, allow_unicode=True, sort_keys=False)
-
-
-def update_devices_yaml(device_name: str, sf_id: int, mdisplay_id: int,
-                        resolution: tuple[int, int]):
-    cfg = _load_devices()
-    devices = cfg.setdefault("devices", {})
-    if device_name not in devices:
-        raise KeyError(f"devices.yaml 里没有设备 {device_name}")
-    vd = devices[device_name].setdefault("virtual_display", {})
-    vd["resolution"] = [int(resolution[0]), int(resolution[1])]
-    vd["sf_id"] = sf_id
-    vd["mdisplay_id"] = mdisplay_id
-    _save_devices(cfg)
-
-
 # ---------- 主入口 ----------
 
 def ensure_virtual_display(
@@ -204,15 +182,7 @@ def ensure_virtual_display(
         ids = find_virtual_display(serial)
         if ids:
             sf_id, mdisplay_id = ids
-            yaml_sf = vd.get("sf_id")
-            yaml_md = vd.get("mdisplay_id")
-            if sf_id == yaml_sf and mdisplay_id == yaml_md:
-                log_fn(f"  [{device_name}] 虚拟屏已在运行，ID 一致，复用 "
-                       f"(sf_id={sf_id}, mdisplay_id={mdisplay_id})")
-            else:
-                log_fn(f"  [{device_name}] 虚拟屏在运行但 ID 变化，同步 yaml: "
-                       f"sf={yaml_sf}->{sf_id}, md={yaml_md}->{mdisplay_id}")
-                update_devices_yaml(device_name, sf_id, mdisplay_id, (w, h))
+            log_fn(f"  [{device_name}] 复用已有虚拟屏: sf_id={sf_id}, mdisplay_id={mdisplay_id}")
             return sf_id, mdisplay_id
 
     # 2. 需要重启
@@ -227,5 +197,4 @@ def ensure_virtual_display(
     sf_id, mdisplay_id = wait_virtual_display(serial, timeout)
     log_fn(f"  [{device_name}] 虚拟屏就绪: sf_id={sf_id}, mdisplay_id={mdisplay_id}")
 
-    update_devices_yaml(device_name, sf_id, mdisplay_id, (w, h))
     return sf_id, mdisplay_id

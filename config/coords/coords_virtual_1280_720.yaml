@@ -1,6 +1,0 @@
-profile: virtual_1280x720
-resolution: [1280, 720]
-game_rect: [0, 0, 1280, 720]
-margin:
-  left: 0
-  right: 0

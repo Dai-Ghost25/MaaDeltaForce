@@ -187,6 +187,7 @@ TASKS = {
         "notify": "none",
         "watch_nodes": {
             "识别价格": "text",
+            }
     },
 }
 
@@ -230,6 +231,10 @@ class Config:
 
         # ---- ADB ----
         self.adb_path = self.raw.get("adb_path", "adb").strip() or "adb"
+        try:
+            self.base_tolerance = int(self.raw.get("base_tolerance", "5"))
+        except ValueError:
+            self.base_tolerance = 5
 
         # ---- 默认设备（可选）----
         # 兼容旧字段 device_addr

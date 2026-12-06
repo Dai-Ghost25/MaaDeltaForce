@@ -6,8 +6,6 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
-
 logger = logging.getLogger(__name__)
 
 BASE_W = 1280
@@ -27,83 +25,59 @@ class DeviceProfile:
     margin_right: int = 0
 
 
-@dataclass
-class CoordEntry:
-    value: list[int]
-    align: str = "none"
-    anchor: str = "none"
-
-
 class CoordStore:
-    def __init__(self, device_name: str, coords_dir: Path | None = None):
-        if coords_dir is None:
-            from core.config import COORDS_DIR
-            coords_dir = COORDS_DIR
-        self.coords_dir = coords_dir
+    def __init__(self, device_name: str):
         self.device_name = device_name
         self.profile = DeviceProfile()
-        self.base_entries: dict[str, dict[str, CoordEntry]] = {}
-        self.device_entries: dict[str, dict[str, CoordEntry]] = {}
         self.template_map: dict[str, str] = {}
         self.base_tolerance = 5
         self._load()
 
     def _load(self) -> None:
-        base_path = self.coords_dir / "coords_base.yaml"
-        if not base_path.is_file():
-            raise FileNotFoundError(f"基准坐标文件不存在: {base_path}")
-        with open(base_path, "r", encoding="utf-8") as f:
-            base_raw = yaml.safe_load(f) or {}
-        self.base_tolerance = int(base_raw.get("base_tolerance", 5))
-        self.base_entries = self._parse_coords(base_raw.get("coords") or {})
+        from core.device_config import get_device, DeviceConfigError
+        from core.config import get_config
 
-        dev_path = self.coords_dir / f"coords_{self.device_name}.yaml"
-        if dev_path.is_file():
-            with open(dev_path, "r", encoding="utf-8") as f:
-                dev_raw = yaml.safe_load(f) or {}
-            self.profile = self._parse_profile(dev_raw)
-            self.device_entries = self._parse_coords(dev_raw.get("coords") or {})
+        try:
+            device_cfg = get_device(self.device_name)
+        except DeviceConfigError:
+            device_cfg = {}
+
+        # 虚拟屏：内置 1280×720 profile（恒等映射，坐标直通）
+        if device_cfg.get("virtual_display"):
+            self.profile = DeviceProfile(
+                name="virtual_1280x720",
+                resolution=(1280, 720),
+                game_rect=(0, 0, 1280, 720),
+                margin_left=0,
+                margin_right=0,
+            )
         else:
-            logger.warning(f"设备坐标文件不存在: {dev_path}，按 16:9 无偏移处理")
+            self.profile = self._parse_profile(device_cfg)
+
+        self.base_tolerance = get_config().base_tolerance
 
     @staticmethod
-    def _parse_coords(raw: dict) -> dict[str, dict[str, CoordEntry]]:
-        out: dict[str, dict[str, CoordEntry]] = {}
-        for node, fields in raw.items():
-            if not isinstance(fields, dict):
-                continue
-            node_fields: dict[str, CoordEntry] = {}
-            for field_name, spec in fields.items():
-                if field_name not in COORD_FIELDS:
-                    continue
-                if isinstance(spec, list) and len(spec) >= 2:
-                    node_fields[field_name] = CoordEntry(value=list(spec))
-                elif isinstance(spec, dict):
-                    value = spec.get("value")
-                    if isinstance(value, list) and len(value) >= 2:
-                        node_fields[field_name] = CoordEntry(
-                            value=list(value),
-                            align=str(spec.get("align", "none")),
-                            anchor=str(spec.get("anchor", "none")),
-                        )
-            if node_fields:
-                out[node] = node_fields
-        return out
+    def _parse_profile(device_cfg: dict) -> DeviceProfile:
+        res = device_cfg.get("resolution")
+        if not res:
+            logger.warning(
+                f"[coords] 设备 {device_cfg.get('description', '?')} 未配置 resolution，"
+                f"按 1280×720 处理。请运行 "
+                f"`adb -s <地址> shell wm size` 并在 devices.yaml 里补上"
+            )
+            res = [BASE_W, BASE_H]
 
-    @staticmethod
-    def _parse_profile(dev_raw: dict) -> DeviceProfile:
-        res = dev_raw.get("resolution") or [BASE_W, BASE_H]
-        rect = dev_raw.get("game_rect") or [0, 0, int(res[0]), int(res[1])]
-        margin = dev_raw.get("margin") or {}
+        rect = device_cfg.get("game_rect") or [0, 0, int(res[0]), int(res[1])]
+        margin = device_cfg.get("margin") or {}
         return DeviceProfile(
-            name=str(dev_raw.get("profile", "unknown")),
+            name=str(device_cfg.get("description", "default")),
             resolution=(int(res[0]), int(res[1])),
             game_rect=tuple(int(v) for v in rect),
             margin_left=int(margin.get("left", 0)),
             margin_right=int(margin.get("right", 0)),
         )
 
-    # ---- 坐标变换 ----
+    # ---- 坐标变换（保持不变） ----
 
     def _base_scale(self) -> float:
         w, h = self.profile.resolution
@@ -152,7 +126,7 @@ class CoordStore:
             new_cy = gy_b + BASE_H / 2 + (cy - BASE_H / 2) * sx
             new_y = new_cy - h / 2
             new_h = h
-        else:  # none
+        else:
             new_y = gy_b + y * sy
             new_h = h * sy
 
@@ -194,8 +168,6 @@ class CoordStore:
             return [self.template_map.get(x, x) for x in t]
         return self.template_map.get(t, t)
 
-    # ---- override 构建 ----
-
     def build_override(self, pipeline_dir: Path) -> dict[str, dict]:
         override: dict[str, dict] = {}
 
@@ -213,21 +185,7 @@ class CoordStore:
                 if node_ov:
                     override[node] = node_ov
 
-        # yaml 覆盖：放在 for json_file 循环外，只执行一次
-        for node, fields in self._merged_entries().items():
-            node_ov = override.setdefault(node, {})
-            for field_name, entry in fields.items():
-                node_ov[field_name] = self.transform_rect(entry.value, entry.align, entry.anchor)
-
         return override
-
-    def _merged_entries(self) -> dict[str, dict[str, CoordEntry]]:
-        merged: dict[str, dict[str, CoordEntry]] = {}
-        for node, fields in self.base_entries.items():
-            merged[node] = dict(fields)
-        for node, fields in self.device_entries.items():
-            merged.setdefault(node, {}).update(fields)
-        return merged
 
     def _collect_coord_fields(self, spec: dict) -> dict:
         out: dict = {}
