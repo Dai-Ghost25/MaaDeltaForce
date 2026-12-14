@@ -1,7 +1,7 @@
 {
     "1test1":{
         "next":[
-            
+            "1test4"
         ]
     },
     "1test2":{
@@ -16,7 +16,35 @@
         "threshold": 0.5
     },
     "1test4":{
-        
+        "action": "MultiSwipe",
+        "swipes": [
+            {
+                "begin": [50, 450],
+                "end": [900, 225],
+                "duration": 200,
+                "contact": 0
+            },
+            {
+                "begin": [900, 225],
+                "end": [50, 450],
+                "duration": 200,
+                "contact": 1
+            },
+            {
+                "starting": 600,
+                "begin": [50, 450],
+                "end": [900, 225],
+                "duration": 200,
+                "contact": 0
+            },
+            {
+                "starting": 600,
+                "begin": [900, 225],
+                "end": [50, 450],
+                "duration": 200,
+                "contact": 1
+            }
+        ]
     },
     "冒烟":{
         "next":[

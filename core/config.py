@@ -168,10 +168,26 @@ TASKS = {
             "识别价格": "text",
             }
     },
+    "卡邮件": {
+        "label": "卡邮件",
+        "description": "通过大退将装备卡在邮件中",
+        "entry": "行前备战-无装备",
+        "notify": "none",
+        "watch_nodes": {
+            "识别价格": "text",
+            }
+    },
     "冒烟测试":{
         "label": "test",
         "description": "小测一下",
         "entry": "冒烟",
+        "enabled": True,
+        "notify": "none"
+    },
+    "简单测试":{
+        "label": "test",
+        "description": "小测一下",
+        "entry": "1test1",
         "enabled": True,
         "notify": "none"
     }

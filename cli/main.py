@@ -944,8 +944,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="重复次数，-1=无限循环，默认 1"
     )
     p_run.add_argument(
-        "--interval", type=float, default=5.0,
-        help="每次循环之间的等待秒数，默认 5"
+        "--interval", type=float, default=10.0,
+        help="每次循环之间的等待秒数，默认 10"
     )
     p_run.set_defaults(func=cmd_run)
 

@@ -5,6 +5,7 @@ import logging
 import subprocess
 import numpy as np
 from maa.controller import CustomController
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -76,33 +77,45 @@ class VirtualDisplayController(CustomController):
     # ---- 其余方法（同样不带 notify） ----
 
     def touch_down(self, contact: int, x: int, y: int, pressure: int) -> bool:
-        self._touch_points[contact] = [(int(x), int(y))]
-        logger.debug(f"[VD] touch_down contact={contact} ({x},{y})")
+        self._touch_points[contact] = {
+            "start": (int(x), int(y)),
+            "start_time": time.time(),
+            "points": [(int(x), int(y))],
+        }
         return True
 
     def touch_move(self, contact: int, x: int, y: int, pressure: int) -> bool:
         if contact in self._touch_points:
-            self._touch_points[contact].append((int(x), int(y)))
+            self._touch_points[contact]["points"].append((int(x), int(y)))
         return True
 
     def touch_up(self, contact: int) -> bool:
-        points = self._touch_points.pop(contact, [])
-        if not points:
-            logger.warning(f"[VD] touch_up contact={contact} 但没有 touch_down 记录")
+        data = self._touch_points.pop(contact, None)
+        if not data:
+            logger.warning(f"[VD] touch_up contact={contact} 没有 touch_down 记录")
             return False
 
+        points = data["points"]
+        x1, y1 = data["start"]
+        x2, y2 = points[-1]
+        elapsed_ms = max(50, int((time.time() - data["start_time"]) * 1000))
+
         if len(points) == 1:
-            # 只有 down + up，无 move → tap
-            x, y = points[0]
-            r = self._adb("shell", "input", "-d", self.mdisplay_id, "tap", x, y)
-            logger.debug(f"[VD] tap ({x},{y}): rc={r.returncode}")
+            if elapsed_ms < 200:
+                # Click
+                r = self._adb("shell", "input", "-d", self.mdisplay_id,
+                            "tap", x1, y1)
+                logger.debug(f"[VD] tap ({x1},{y1}): rc={r.returncode}")
+            else:
+                # LongPress
+                r = self._adb("shell", "input", "-d", self.mdisplay_id,
+                            "swipe", x1, y1, x1, y1, elapsed_ms)
+                logger.debug(f"[VD] longpress ({x1},{y1}) {elapsed_ms}ms: rc={r.returncode}")
         else:
-            # 有 move → swipe（用首尾点 + 固定 300ms 时长）
-            x1, y1 = points[0]
-            x2, y2 = points[-1]
+            # Swipe
             r = self._adb("shell", "input", "-d", self.mdisplay_id,
-                        "swipe", x1, y1, x2, y2, 300)
-            logger.debug(f"[VD] swipe ({x1},{y1})->({x2},{y2}): rc={r.returncode}")
+                        "swipe", x1, y1, x2, y2, elapsed_ms)
+            logger.debug(f"[VD] swipe ({x1},{y1})->({x2},{y2}) {elapsed_ms}ms: rc={r.returncode}")
 
         return r.returncode == 0
 

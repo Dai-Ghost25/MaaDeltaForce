@@ -119,6 +119,8 @@ def launch_scrcpy(serial: str, app: str, res: str, log_fn=print):
         f"--new-display={res}",
         f"--start-app={app}",
         "--no-audio-playback",
+        "--max-fps=5",
+        "--video-encoder=OMX.google.h264.encoder",
     ]
     flags = subprocess.CREATE_NEW_CONSOLE if sys.platform == "win32" else 0
     subprocess.Popen(cmd, creationflags=flags)
