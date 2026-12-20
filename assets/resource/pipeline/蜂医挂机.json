@@ -659,14 +659,12 @@
     "放弃救援": {
         "recognition": "OCR",
         "expected": "放弃",
-        "roi": [
-            513,
-            651,
-            44,
-            24
-        ],
+        "roi": [513,651,44,24],
         "action": "Click",
         "post_delay": 5000,
+        "_adapt":{
+            "x":"none"
+        },
         "next": [
             "部署",
             "放弃救援",
@@ -742,12 +740,13 @@
         "roi": [862,692,43,24],
         "action": "Swipe",
         "begin": [1221,245,20,20],
-        "end": [
-            667,
-            400,
-            22,
-            20
-        ],
+        "end": [667,400,22,20],
+        "_adapt":{
+            "roi":{
+                "x":"none",
+                "y":"bottom"
+            }
+        },
         "duration": 500,
         "pre_delay": 0,
         "post_delay": 0,
@@ -807,7 +806,10 @@
     "战场道具": {
         "action": "Click",
         "target": [380,535,20,20],
-        "_anchor": "bottom",
+        "_adapt": {
+            "x":"none",
+            "y":"bottom"
+        },
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
@@ -821,6 +823,15 @@
         "roi": [862,692,43,24],
         "action": "LongPress",
         "target": [1221,245,20,20],
+        "_adapt": {
+            "roi":{
+                "x":"none",
+                "y":"bottom"
+            },
+            "target": {
+                "x":"right"
+            }
+        },
         "post_delay": 0,
         "pre_delay": 0,
         "next": [
@@ -831,6 +842,7 @@
     "战术道具2": {//小烟
         "action": "Click",
         "target": [872,643,20,20],
+        "_safe": "none",
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
@@ -844,6 +856,15 @@
         "roi": [862,692,43,24],
         "action": "LongPress",
         "target": [1221,245,20,20],
+        "_adapt": {
+            "roi":{
+                "x":"none",
+                "y":"bottom"
+            },
+            "target": {
+                "x":"right"
+            }
+        },
         "post_delay": 0,
         "pre_delay": 0,
         "next": [
@@ -1067,6 +1088,9 @@
         "recognition": "OCR",
         "expected": "累计积分：",
         "roi": [114,407,144,27],
+        "_adapt":{
+            "x":"none"
+        },
         "timeout": 2000,
         "post_delay": 500,
         "next": [
@@ -1077,6 +1101,9 @@
         "recognition": "OCR",
         "expected": "周上限",
         "roi":[116,520,100,53],
+        "_adapt":{
+            "x":"none"
+        },
         "post_delay": 500,
         "next": [
             "退出曼德尔砖分数页面"

@@ -486,6 +486,31 @@ def cmd_device_remove(args):
     print(f"已删除设备: {args.name}")
     return 0
 
+def cmd_device_calibrate(args):
+    from core.calibrate import calibrate_device, CalibrationError
+    from core.device_config import get_active_device_name
+
+    device_name = args.device or get_active_device_name()
+    if not device_name:
+        print("错误: 请用 -D 指定设备，或在 devices.yaml 中设置 default")
+        return 1
+
+    try:
+        result = calibrate_device(
+            device_name,
+            dry_run=args.dry_run,
+            interactive=True,
+        )
+    except CalibrationError as e:
+        print(f"校准失败: {e}")
+        return 1
+
+    if result["changed"]:
+        print(f"\n✅ 校准完成: safe_area = left={result['safe_left']}, right={result['safe_right']}")
+    else:
+        print("\n校准完成，无需更改。")
+    return 0
+
 # ============================================================
 #  时间盒：一次启动 → 多次 body → 一次关闭
 # ============================================================
@@ -928,6 +953,10 @@ def build_parser() -> argparse.ArgumentParser:
     
     sub = parser.add_subparsers(dest="command", required=True)
 
+    # ---- debug ----
+    from cli.debug_cmd import register_subparser as register_debug_subparser
+    register_debug_subparser(sub)
+
     # ---- list / show ----
     sub.add_parser("list", help="列出所有启用的任务").set_defaults(func=cmd_list)
 
@@ -974,6 +1003,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_drm = dev_sub.add_parser("remove", help="删除设备")
     p_drm.add_argument("name", help="设备名")
     p_drm.set_defaults(func=cmd_device_remove)
+
+    p_dcal = dev_sub.add_parser(
+        "calibrate",
+        help="校准设备左右安全边距（要求分辨率已调为 16:9）",
+    )
+    p_dcal.add_argument(
+        "--dry-run", action="store_true",
+        help="只计算建议值，不写回 devices.yaml",
+    )
+    p_dcal.set_defaults(func=cmd_device_calibrate)
 
     # ---- schedule ----
     p_sched = sub.add_parser("schedule", help="定时任务管理")

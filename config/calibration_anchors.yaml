@@ -1,0 +1,12 @@
+# 校准锚点：主页上位置稳定的 UI 元素
+# base_roi 是 1280×720 基准空间下的 [x, y, w, h]，直接取自 Pipeline JSON
+# align: left → 反推 safe_left；right → 反推 safe_right
+
+anchors:
+  - text: "仓库"
+    base_roi: [54, 652, 46, 26]
+    align: "left"
+
+  - text: "设置"
+    base_roi: [1229, 45, 37, 19]
+    align: "right"

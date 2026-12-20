@@ -8,6 +8,18 @@
             "异常处理-识别返回按钮",
             "[Anchor]A"
         ]
-
-    }
+    },
+    "Done":{
+        "recognition": "DirectHit"
+    },
+    "关闭广告":{
+        "recognition":"TemplateMatch",
+        "template":"广告关闭按钮.jpg",
+        "roi":[1148,2,106,102],
+        "action":"Click",
+        "next":[
+            "关闭广告",
+            "[JumpBack]存在未下载的资源"
+        ]
+    },
 }

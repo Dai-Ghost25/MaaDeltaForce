@@ -22,14 +22,11 @@ DEVICES_FILE    = CONFIG_DIR / "devices.yaml"
 TRADE_FILE      = CONFIG_DIR / "trade_config.yaml"
 SCHEDULES_FILE  = CONFIG_DIR / "schedules.yaml"
 MAA_OPTION_FILE = CONFIG_DIR / "maa_option.json"
-COORDS_DIR = CONFIG_DIR / "coords"
-
 
 # 目录创建
 CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 DEBUG_DIR.mkdir(parents=True, exist_ok=True)
-COORDS_DIR.mkdir(parents=True, exist_ok=True)
 
 # ---------- MaaFramework 全局初始化 ----------
 
@@ -258,8 +255,6 @@ class Config:
         self.pipeline_dir = PIPELINE_DIR
         self.log_dir = LOG_DIR
         self.deps_bin_dir = DEPS_BIN_DIR
-        self.coords_dir = COORDS_DIR
-
         # ---- 任务清单 ----
         self.tasks = TASKS
 

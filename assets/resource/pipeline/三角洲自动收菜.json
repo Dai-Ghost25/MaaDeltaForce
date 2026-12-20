@@ -13,6 +13,9 @@
             72,
             26
         ],
+        "_adapt":{
+            "x":"left"
+        },
         "next": [
             "进入特勤处"
         ]
@@ -26,6 +29,9 @@
             70,
             26
         ],
+        "_adapt":{
+            "x":"left"
+        },
         "action": "Click",
         "post_delay": 800,
         "next": [
@@ -91,12 +97,7 @@
     "是否在技术中心": {
         "recognition": "OCR",
         "expected": "技术中心",
-        "roi": [
-            50,
-            11,
-            123,
-            34
-        ],
+        "roi": [50,15,123,34],
         "next": [
             "技术中心返回"
         ]
@@ -104,12 +105,7 @@
     "是否在工作台": {
         "recognition": "OCR",
         "expected": "工作台",
-        "roi": [
-            50,
-            11,
-            123,
-            34
-        ],
+        "roi": "是否在技术中心",
         "next": [
             "工作台返回"
         ]
@@ -117,12 +113,7 @@
     "是否在制药台": {
         "recognition": "OCR",
         "expected": "制药台",
-        "roi": [
-            50,
-            11,
-            123,
-            34
-        ],
+        "roi": "是否在技术中心",
         "next": [
             "制药台返回"
         ]
@@ -130,60 +121,38 @@
     "是否在防具台": {
         "recognition": "OCR",
         "expected": "防具台",
-        "roi": [
-            50,
-            11,
-            123,
-            34
-        ],
+        "roi": "是否在技术中心",
         "next": [
             "防具台返回"
         ]
     },
     "技术中心返回": {
+        "anchor": "B",
+        "recognition":"DirectHit",
+        "roi":[14,13,32,32],
         "action": "Click",
-        "target": [
-            14,
-            13,
-            32,
-            32
-        ],
+        // "target": [14,13,32,32],
         "next": [
             "进入工作台"
         ]
     },
     "工作台返回": {
         "action": "Click",
-        "target": [
-            14,
-            13,
-            32,
-            32
-        ],
+        "target": "[Anchor]B",
         "next": [
             "进入制药台"
         ]
     },
     "制药台返回": {
         "action": "Click",
-        "target": [
-            14,
-            13,
-            32,
-            32
-        ],
+        "target": "[Anchor]B",
         "next": [
             "进入防具台"
         ]
     },
     "防具台返回": {
         "action": "Click",
-        "target": [
-            14,
-            13,
-            32,
-            32
-        ],
+        "target": "[Anchor]B",
         "next": [
             "全部完成"
         ]
@@ -191,13 +160,8 @@
     "领取技术中心": {
         "recognition": "OCR",
         "expected": "点击空白跳过",
+        "roi": [589,678,99,17],
         "action": "Click",
-        "roi": [
-            589,
-            678,
-            99,
-            17
-        ],
         "next": [
             "进入技术中心"
         ]
@@ -205,13 +169,8 @@
     "领取工作台": {
         "recognition": "OCR",
         "expected": "点击空白跳过",
+        "roi": [589,678,99,17],
         "action": "Click",
-        "roi": [
-            589,
-            678,
-            99,
-            17
-        ],
         "next": [
             "进入工作台"
         ]
@@ -219,13 +178,8 @@
     "领取制药台": {
         "recognition": "OCR",
         "expected": "点击空白跳过",
+        "roi": [589,678,99,17],
         "action": "Click",
-        "roi": [
-            589,
-            678,
-            99,
-            17
-        ],
         "next": [
             "进入制药台"
         ]
@@ -233,13 +187,8 @@
     "领取防具台": {
         "recognition": "OCR",
         "expected": "点击空白跳过",
+        "roi": [589,678,99,17],
         "action": "Click",
-        "roi": [
-            589,
-            678,
-            99,
-            17
-        ],
         "next": [
             "进入防具台"
         ]
@@ -247,12 +196,7 @@
     "中止": {
         "recognition": "OCR",
         "expected": "中止",
-        "roi": [
-            1088,
-            654,
-            53,
-            29
-        ],
+        // "roi": [1088,654,53,29],
         "next": [
             "是否在技术中心",
             "是否在工作台",
@@ -263,12 +207,7 @@
     "制造剩余时间": {
         "recognition": "OCR",
         "expected": "剩余时间：",
-        "roi": [
-            1004,
-            593,
-            217,
-            25
-        ],
+        "roi": [1004,580,217,25],
         "next": [
             "是否在技术中心",
             "是否在工作台",
@@ -279,28 +218,33 @@
     "请放入生产图纸": {
         "recognition": "OCR",
         "expected": "请放入生产图纸",
-        "roi": [
-            804,
-            454,
-            119,
-            20
-        ],
+        // "roi": [804,454,119,20],//UI能不能不要乱变
         "next": [
-            "4.6x30mm AP SX",
-            "复合弓",
-            "精密护甲维修包",
+            "制造物品选择"
+        ]
+    },
+    "制造物品选择":{
+        "recognition": "OCR",
+        "expected": [
+            "M700狙击步枪",
+            "AN94突击步枪",
+            "4.6x30mm",
+            "9x19mm RIP",
+            "体能强化剂",
+            "防爆头盔",
             "精英防弹背心"
+        ],
+        "roi": [111,160,278,500],
+        "action": "Click",
+        "next":[
+            "生产",
+            "一键补齐"
         ]
     },
     "一键补齐": {
         "recognition": "OCR",
-        "expected": "一键补齐",
-        "roi": [
-            1084,
-            652,
-            77,
-            30
-        ],
+        "expected": "键补齐",
+        // "roi": [1070,648,85,30],
         "action": "Click",
         "post_delay": 1000,
         "next": [
@@ -310,14 +254,13 @@
     },
     "补齐清单": {
         "recognition": "OCR",
-        "expected": "一键补齐",
+        "expected": "键补齐",
+        "target": [613,570,76,25],
         "action": "Click",
-        "target": [
-            613,
-            548,
-            76,
-            25
-        ],
+        "_adapt":{
+            "x":"none",
+            "y":"center"
+        },
         "post_delay": 1000,
         "next": [
             "生产"
@@ -326,189 +269,20 @@
     "生产": {
         "recognition": "OCR",
         "expected": "生产",
-        "roi": [
-            1090,
-            654,
-            48,
-            24
-        ],
+        // "roi": [1090,654,48,24],
         "action": "Click",
         "next": [
             "制造剩余时间"
         ]
     },
     "全部完成": {
+        "anchor":{"B":""},
         "action": "Click",
         "target": [
             14,
             13,
             32,
             32
-        ]
-    },
-    "9x19mm RIP": {
-        "recognition": "OCR",
-        "expected": "9x19mm RIP",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    ".300 BLK": {
-        "recognition": "OCR",
-        "expected": ".300 BLK",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "M14射手步枪": {
-        "recognition": "OCR",
-        "expected": "14射手步枪",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "精密护甲维修包": {
-        "recognition": "OCR",
-        "expected": "精密护甲维修包",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "战地医疗箱": {
-        "recognition": "OCR",
-        "expected": "战地医疗箱",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "体能强化剂": {
-        "recognition": "OCR",
-        "expected": "体能强化剂",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "精英防弹背心": {
-        "recognition": "OCR",
-        "expected": "精英防弹背心",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "OE2战斗兴奋剂": {
-        "recognition": "OCR",
-        "expected": "OE2战斗兴奋剂",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "高级护甲维修组合": {
-        "recognition": "OCR",
-        "expected": "高级护甲维修组合",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "复合弓": {
-        "recognition": "OCR",
-        "expected": "复合弓",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
-        ]
-    },
-    "4.6x30mm AP SX": {
-        "recognition": "OCR",
-        "expected": ".300 BLK",
-        "roi": [
-            111,
-            160,
-            278,
-            500
-        ],
-        "action": "Click",
-        "next": [
-            "生产",
-            "一键补齐"
         ]
     }
 }

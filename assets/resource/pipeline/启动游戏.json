@@ -17,10 +17,35 @@
             "识别改枪台为主页"
         ]
     },
+    "打开游戏":{
+        "action":"shell",
+        "cmd":"am start --user 0 -n com.tencent.tmgp.dfm/com.epicgames.ue4.SplashActivity",
+        "post_delay": 20000,
+        "timeout":40000,
+        "next":[
+            "QQ登录",
+            "进入烽火地带",
+            "识别改枪台为主页"
+        ]
+    },
+    "打开分身游戏":{
+        "action":"shell",
+        "cmd":"am start --user 95 -n com.tencent.tmgp.dfm/com.epicgames.ue4.SplashActivity",
+        "post_delay": 20000,
+        "timeout":40000,
+        "next":[
+            "QQ登录",
+            "进入烽火地带",
+            "识别改枪台为主页"
+        ]
+    },
     "QQ登录":{
         "recognition":"OCR",
         "expected": "QQ登录",
         "roi":[742,549,81,31],
+        "_adapt":{
+            "x":"none"
+        },
         "action":"Click",
         "timeout":20000,
         "pre_delay":1500,
@@ -35,13 +60,13 @@
     "切换账号":{
         "recognition":"OCR",
         "expected": "切换账号",
-        "roi":[547, 622, 55, 18],
+        "roi":[547, 622, 55, 18],//建议改为全屏识别
         "action":"Click",
         "next":[
             "123456789"
         ]
     },
-    "123456789":{
+    "123456789":{//QQ号建议改为上层系统控制
         "recognition":"OCR",
         "expected": "123456789",
         "roi":[75, 507, 80, 186],
@@ -59,7 +84,7 @@
             "QQ点击同意"
         ]
     },
-    "QQ点击同意":{
+    "QQ点击同意":{//建议改为全屏识别
         "recognition":"OCR",
         "expected": "同意",
         "roi":[613,555,48,32],
@@ -68,7 +93,7 @@
             "QQ再次同意"
         ]
     },
-    "QQ再次同意":{
+    "QQ再次同意":{//建议改为全屏识别
         "recognition":"OCR",
         "expected": "同意",
         "roi":[613,538,48,32],
@@ -89,28 +114,32 @@
         "timeout":50000,
         "next":[
             "进入烽火地带",
-            "关闭广告",
+            "[JumpBack]关闭广告",
             "[JumpBack]存在未下载的资源",
             "识别改枪台为主页"
         ]
     },
-    "关闭广告":{
-        "recognition":"TemplateMatch",
-        "template":"广告关闭按钮.jpg",
-        "roi":[1047, 10, 65, 64],
-        "action":"Click",
-        "next":[
-            "关闭广告",
-            "[JumpBack]存在未下载的资源",
-            "识别改枪台为主页"
-        ]
-    },
+    // "关闭广告":{
+    //     "recognition":"TemplateMatch",
+    //     "template":"广告关闭按钮.jpg",
+    //     "roi":[1148,2,106,102],
+    //     "action":"Click",
+    //     "next":[
+    //         "关闭广告",
+    //         "[JumpBack]存在未下载的资源",
+    //         "识别改枪台为主页"
+    //     ]
+    // },
     "识别改枪台为主页":{
         "recognition":"OCR",
         "expected": "改枪台",
         "roi":[663,652,70,31],
+        "_adapt":{
+            "x":"left"
+        },
         "next":[
-            "[Anchor]Login_Done"
+            "[Anchor]打开游戏锚点",
+            "Done"
         ]
     }
 }

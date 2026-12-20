@@ -15,14 +15,54 @@ COORD_FIELDS = ("roi", "target", "begin", "end")
 RECOGNITION_TYPES = {"OCR", "TemplateMatch", "Or", "And", "FeatureMatch", "ColorMatch"}
 NESTED_LISTS = ("any_of", "all_of", "swipes")
 
+DEFAULT_ADAPT = {"x": "auto", "y": "none"}
+
 
 @dataclass
 class DeviceProfile:
     name: str = "default"
     resolution: tuple[int, int] = (BASE_W, BASE_H)
     game_rect: tuple[int, int, int, int] = (0, 0, BASE_W, BASE_H)
-    margin_left: int = 0
-    margin_right: int = 0
+    safe_left: int = 0
+    safe_right: int = 0
+
+
+def _read_safe_area(device_cfg: dict) -> tuple[int, int]:
+    """优先读 safe_area，回退旧的 margin 字段。"""
+    safe = device_cfg.get("safe_area") or device_cfg.get("margin") or {}
+    return int(safe.get("left", 0)), int(safe.get("right", 0))
+
+
+def _normalize_adapt(spec: dict) -> dict:
+    """
+    统一 _adapt / 旧 _anchor、_safe / 旧字段级后缀 为：
+      {"roi": {"x": ..., "y": ...}, "target": {"x": ..., "y": ...}}
+    优先级：
+      _adapt.roi / _adapt.target
+      > _adapt.x/y
+      > 旧 _safe_roi/_anchor_roi 等
+      > 旧 _safe/_anchor
+      > 系统默认 x="auto", y="none"
+    """
+    adapt = spec.get("_adapt") if isinstance(spec.get("_adapt"), dict) else {}
+
+    # 节点级默认
+    base_x = adapt.get("x", spec.get("_safe", DEFAULT_ADAPT["x"]))
+    base_y = adapt.get("y", spec.get("_anchor", DEFAULT_ADAPT["y"]))
+
+    roi_cfg = adapt.get("roi") if isinstance(adapt.get("roi"), dict) else {}
+    target_cfg = adapt.get("target") if isinstance(adapt.get("target"), dict) else {}
+
+    roi_x = roi_cfg.get("x", spec.get("_safe_roi", base_x))
+    roi_y = roi_cfg.get("y", spec.get("_anchor_roi", base_y))
+
+    target_x = target_cfg.get("x", spec.get("_safe_target", base_x))
+    target_y = target_cfg.get("y", spec.get("_anchor_target", base_y))
+
+    return {
+        "roi": {"x": roi_x, "y": roi_y},
+        "target": {"x": target_x, "y": target_y},
+    }
 
 
 class CoordStore:
@@ -43,68 +83,61 @@ class CoordStore:
         except DeviceConfigError:
             device_cfg = {}
 
-        margin = device_cfg.get("margin") or {}
-        m_left = int(margin.get("left", 0))
-        m_right = int(margin.get("right", 0))
+        s_left, s_right = _read_safe_area(device_cfg)
 
         if self.virtual:
-            # 虚拟屏：内置 1280×720，恒等映射
             self.profile = DeviceProfile(
                 name=f"{self.device_name} 虚拟屏",
                 resolution=(1280, 720),
                 game_rect=(0, 0, 1280, 720),
-                margin_left=0,
-                margin_right=0,
+                safe_left=0,
+                safe_right=0,
             )
         else:
-            # 非虚拟屏：占位 profile，resolution 由 set_image_width 覆盖
             self.profile = DeviceProfile(
                 name=str(device_cfg.get("description", "default")),
                 resolution=(BASE_W, BASE_H),
                 game_rect=(0, 0, BASE_W, BASE_H),
-                margin_left=m_left,
-                margin_right=m_right,
+                safe_left=s_left,
+                safe_right=s_right,
             )
 
         self.base_tolerance = get_config().base_tolerance
-    
+
     @staticmethod
     def _parse_profile(device_cfg: dict) -> DeviceProfile:
         res = device_cfg.get("resolution")
         if not res:
             logger.warning(
                 f"[coords] 设备 {device_cfg.get('description', '?')} 未配置 resolution，"
-                f"按 1280×720 处理。请运行 "
-                f"`adb -s <地址> shell wm size` 并在 devices.yaml 里补上"
+                f"按 1280×720 处理。"
             )
             res = [BASE_W, BASE_H]
 
         rect = device_cfg.get("game_rect") or [0, 0, int(res[0]), int(res[1])]
-        margin = device_cfg.get("margin") or {}
+        s_left, s_right = _read_safe_area(device_cfg)
         return DeviceProfile(
             name=str(device_cfg.get("description", "default")),
             resolution=(int(res[0]), int(res[1])),
             game_rect=tuple(int(v) for v in rect),
-            margin_left=int(margin.get("left", 0)),
-            margin_right=int(margin.get("right", 0)),
+            safe_left=s_left,
+            safe_right=s_right,
         )
 
     def set_image_width(self, img_w: int):
         """
-        用 Maa 截图的图像空间宽度设置 profile。
-        非虚拟屏必须在 _init_coords 里调用。
-        逻辑：resolution=(img_w, 720)，base_scale = 720/min(img_w,720) = 1.0
-        game_rect 默认铺满 (0,0,img_w,720)；如用户填了自定义 game_rect（图像空间），保留。
+        game_rect 永远是 (0, 0, img_w, 720)，不吸收 safe_area。
+        safe_area 只在 transform_rect 里作为 x 平移量，不参与 sx 计算。
         """
         self.profile.resolution = (img_w, 720)
 
-        # 占位默认值是 (0,0,1280,720)，视为"未自定义"
         if self.profile.game_rect == (0, 0, BASE_W, BASE_H):
             self.profile.game_rect = (0, 0, img_w, 720)
 
-        logger.info(f"[coords] 设备 {self.device_name} 图像空间: {img_w}x720")
-    
-    # ---- 坐标变换（保持不变） ----
+        logger.info(
+            f"[coords] 设备 {self.device_name} 图像空间: {img_w}x720, "
+            f"safe=({self.profile.safe_left},{self.profile.safe_right})"
+        )
 
     def _base_scale(self) -> float:
         w, h = self.profile.resolution
@@ -115,18 +148,53 @@ class CoordStore:
         gx, gy, gw, gh = self.profile.game_rect
         return gx * s, gy * s, gw * s, gh * s
 
-    def transform_rect(self, rect: list[int], align: str = "none", anchor: str = "none") -> list[int]:
+    def _auto_align(self, rect: list[int]) -> str:
+        """按中心位置启发式判断左右。长度 2 的点坐标用 x 近似。"""
+        if len(rect) >= 4:
+            center = rect[0] + rect[2] / 2
+        else:
+            center = rect[0]
+        if center < BASE_W * 0.45:
+            return "left"
+        elif center > BASE_W * 0.55:
+            return "right"
+        return "none"
+
+    def transform_rect(
+        self,
+        rect: list[int],
+        anchor: str = "none",
+        safe: str | None = None,
+    ) -> list[int]:
+        """
+        坐标变换（分段模型，非整体缩放）：
+          - anchor: y 方向锚定 top / bottom / center / none
+          - safe:   x 方向安全区
+              None / "auto" — 按 _auto_align 自动判 left/right/none
+              "left"        — x += safe_left
+              "right"       — x -= safe_right
+              "center"      — x += (safe_left - safe_right) / 2
+              "none"        — x 不偏移（豁免）
+        """
         if len(rect) < 2:
             return list(rect)
+
         gx_b, gy_b, gw_b, gh_b = self._game_rect_in_base()
         sx = gw_b / BASE_W
         sy = gh_b / BASE_H
 
+        if safe is None or safe == "auto":
+            align = self._auto_align(rect)
+        else:
+            align = safe
+
         x = gx_b + rect[0] * sx
         if align == "left":
-            x += self.profile.margin_left
+            x += self.profile.safe_left
         elif align == "right":
-            x -= self.profile.margin_right
+            x -= self.profile.safe_right
+        elif align == "center":
+            x += (self.profile.safe_left - self.profile.safe_right) / 2
 
         if len(rect) < 4:
             if anchor == "top":
@@ -158,14 +226,6 @@ class CoordStore:
             new_h = h * sy
 
         return [round(x), round(new_y), round(new_w), round(new_h)]
-
-    def _auto_align(self, roi: list[int]) -> str:
-        center = roi[0] + roi[2] / 2
-        if center < BASE_W * 0.45:
-            return "left"
-        elif center > BASE_W * 0.55:
-            return "right"
-        return "none"
 
     def _expand_roi(self, mapped: list[int], pad: int | None = None) -> list[int]:
         if len(mapped) < 4:
@@ -218,26 +278,30 @@ class CoordStore:
         out: dict = {}
         is_reco = spec.get("recognition") in RECOGNITION_TYPES
         node_pad = spec.get("_pad")
-        node_align = spec.get("_align")
-        node_anchor = spec.get("_anchor") or "none"
+
+        adapt = _normalize_adapt(spec)
+        roi_x, roi_y = adapt["roi"]["x"], adapt["roi"]["y"]
+        target_x, target_y = adapt["target"]["x"], adapt["target"]["y"]
 
         for field in COORD_FIELDS:
             value = spec.get(field)
             if not isinstance(value, list) or len(value) < 2:
                 continue
 
-            if field == "roi" and is_reco:
-                align = node_align or self._auto_align(value)
-                mapped = self.transform_rect(value, align, node_anchor)
-                mapped = self._expand_roi(mapped, node_pad)
-            else:
-                mapped = self.transform_rect(value, "none", node_anchor)
+            if field == "roi":
+                field_safe, field_anchor = roi_x, roi_y
+            else:  # target / begin / end 归操作区域
+                field_safe, field_anchor = target_x, target_y
 
+            mapped = self.transform_rect(value, anchor=field_anchor, safe=field_safe)
+            if field == "roi" and is_reco:
+                mapped = self._expand_roi(mapped, node_pad)
             out[field] = mapped
 
         if "template" in spec:
             out["template"] = self._remap_template(spec["template"])
 
+        # 子节点独立解析，不继承父级 _adapt
         for sub in NESTED_LISTS:
             children = spec.get(sub)
             if not isinstance(children, list):

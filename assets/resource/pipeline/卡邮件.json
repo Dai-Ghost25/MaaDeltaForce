@@ -20,14 +20,14 @@
     },
     "点击战略板空白处-无装备":{
         "action":"Click",
-        "target":[86,633,4,4],
+        "target":[635,64,13,13],
         "next":[
             "点击长弓溪谷"
         ]
     },
     "点击战略板空白处-有装备":{
         "action":"Click",
-        "target":[86,633,4,4],
+        "target":[635,64,13,13],
         "next":[
             "点击零号大坝"
         ]
@@ -190,8 +190,12 @@
         "action":"Click",
         "pre_delay":800,
         "post_delay":800,
+        "anchor": {
+            "关闭游戏锚点" :"打开游戏",
+            "打开游戏锚点": ""
+        },
         "next":[
-            "退出分身游戏-无地图"
+            "关闭分身游戏"
         ]
     },
     "空装备-出发":{
@@ -207,22 +211,12 @@
         "recognition":"OCR",
         "expected":"请选择干员",
         "roi":[111,42,84,23],
-        "action":"shell",
-        "cmd":"am force-stop --user 0 com.tencent.tmgp.dfm",
+        "anchor": {
+            "关闭游戏锚点":"打开分身游戏",
+            "打开游戏锚点": "行前备战-有装备"
+        },
         "next":[
-            "启动分身游戏-无地图"
-        ]
-    },
-    "启动分身游戏-无地图":{
-        "anchor":{"Login_Done":"行前备战-有装备"},
-        "action":"shell",
-        "cmd":"am start --user 95 -n com.tencent.tmgp.dfm/com.epicgames.ue4.SplashActivity",
-        "post_delay": 20000,
-        "timeout":40000,
-        "next":[
-            "QQ登录",
-            "进入烽火地带",
-            "识别改枪台为主页"
+            "关闭游戏"
         ]
     },
     "存在未下载的资源":{
@@ -284,27 +278,6 @@
         "timeout":10000,
         "next":[
             "飞升第一步"
-        ]
-    },
-    "退出分身游戏-无地图":{
-        "anchor":{"Login_Done":""},
-        "action":"shell",
-        "cmd":"am force-stop --user 95 com.tencent.tmgp.dfm",
-        "post_delay": 4000,
-        "next":[
-            "启动主游戏-有地图"
-        ]
-    },
-    "启动主游戏-有地图":{
-        "anchor":{"Login_Done":""},
-        "action":"shell",
-        "cmd":"am start --user 0 -n com.tencent.tmgp.dfm/com.epicgames.ue4.SplashActivity",
-        "post_delay": 20000,
-        "timeout":40000,
-        "next":[
-            "QQ登录",
-            "进入烽火地带",
-            "识别改枪台为主页"
         ]
     },
     "飞升第一步":{
@@ -374,7 +347,8 @@
         "next":[
             "结束飞升",
             "点击空白跳过-卡邮件",
-            "点击邮件-卡邮件"
+            "[JumpBack]关闭广告",
+            "点击邮件-卡邮件",
         ]
     },
     "点击空白跳过-卡邮件":{
@@ -413,25 +387,47 @@
         "action":"Click",
         "post_delay":500,
         "next":[
-            "胸挂-金"
+            "胸挂-金",
+            "[JumpBack]滑动邮件附件"
         ]
     },
     "胸挂-金":{
         "recognition":"TemplateMatch",
         "template":"胸挂-金.png",
-        "roi":[570,607,83,83],
+        "roi":[559,600,398,97],
         "action":"Click",
         "next":[
-            "背包-红"
+            "滑回邮件附件"
         ]
     },
     "背包-红":{
         "recognition":"TemplateMatch",
         "template":"背包-红.png",
-        "roi":[657,607,84,83],
+        "roi":[559,600,398,97],
         "action":"Click",
         "next":[
             "领取-卡邮件"
+        ]
+    },
+    "滑动邮件附件": {
+        "action": "Swipe",
+        "begin": [937,650],
+        "end": [569,650],
+        // "end": [754,650],//非16:9无安全边距的设备采用半滑动
+        "end_hold": 1000,
+        "max_hit":50//最大滑动次数,全局统计,防止死循环,每个物品给到25次
+    },
+    "滑回邮件附件": {
+        // "recognition":"DirectHit",
+        // "roi":[0,0,0,0],
+        "action":"Swipe",
+        "begin":[569,650],
+        "end":[1180,650],
+        "duration":50,
+        "post_delay":500,
+        "next":[
+            "背包-红",
+            "[JumpBack]滑动邮件附件"
         ]
     },
     "领取-卡邮件":{
@@ -454,7 +450,6 @@
         ]
     },
     "返回主页-卡邮件":{
-        "anchor":{"Login_Done":""},
         "recognition": "TemplateMatch",
         "template": "返回按钮.jpg",
         "roi":[15, 18, 26, 29],

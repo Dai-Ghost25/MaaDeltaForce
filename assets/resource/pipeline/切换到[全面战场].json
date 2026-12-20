@@ -17,8 +17,8 @@
     "切换[全面战场]": {
         "recognition": "OCR",
         "expected": "全面战场",
-        "roi": [697,455,115,32],
-        "_anchor": "bottom",
+        "roi": [626,121,313,469],
+        // "_anchor": "bottom",
         "action": "Click",
         "next": [
             "确认切换[全面战场]"
@@ -31,13 +31,21 @@
                 "recognition": "OCR",
                 "expected": "确认",
                 "roi": [773,480,48,26],
-                "_anchor": "center"
+                // "_anchor": "center"
+                "_adapt":{
+                    "x":"center",
+                    "y":"none"
+                }
             },
             {
                 "recognition": "OCR",
                 "expected": "全面战场",
                 "roi": [637,281,87,28],
-                "_anchor": "center"
+                // "_anchor": "center"
+                "_adapt":{
+                    "x":"center",
+                    "y":"none"
+                }
             }
         ],
         "box_index": 0,
