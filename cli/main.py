@@ -78,9 +78,8 @@ def cmd_show(args):
         print(f"  {k}: {v}")
     return 0
 
-
 def cmd_run(args):
-    """执行任务（按次数循环）"""
+    """执行任务（多账号外层循环 + 任务重复循环）"""
     import time
     cfg = get_config()
 
@@ -98,6 +97,34 @@ def cmd_run(args):
             print(f"可用任务: {', '.join(cfg.tasks.keys())}")
             return 1
 
+    from core.account_config import (
+        resolve_accounts, AccountConfigError, get_qq,
+    )
+    from core.account_flow import build_login_override, notify_login_failure
+
+    try:
+        account_aliases, explicit_account = resolve_accounts(args.account)
+    except AccountConfigError as e:
+        print(f"错误: {e}")
+        return 1
+
+    if explicit_account:
+        if not account_aliases:
+            print("错误: 账号列表为空")
+            return 1
+        force_switch = True
+    else:
+        if cfg.default_account:
+            try:
+                account_aliases, _ = resolve_accounts(cfg.default_account)
+            except AccountConfigError as e:
+                print(f"错误: settings.default_account 无效: {e}")
+                return 1
+            force_switch = False
+        else:
+            account_aliases = []
+            force_switch = False
+
     repeat = args.repeat if args.repeat is not None else 1
     interval = args.interval if args.interval is not None else 5.0
     vd_res = _parse_vd_res(args.vd_res) if args.vd else None
@@ -111,37 +138,62 @@ def cmd_run(args):
     total_runs = 0
     total_success = 0
     total_fail = 0
+    overall_ok = True
 
     try:
-        round_num = 0
-        while repeat == -1 or round_num < repeat:
-            round_num += 1
-            label = f"第 {round_num} 轮" + ("（无限）" if repeat == -1 else f"/{repeat}")
-            print(f"\n{'='*40}")
-            print(f"  {label}")
-            print(f"{'='*40}")
+        if not account_aliases:
+            print("\n===== 使用当前账号（未指定 -q，且无 default_account） =====")
+            account_aliases = [None]
+            force_switch = False
 
-            for name in task_names:
-                try:
-                    ok = runner.run_task(name)
-                except Exception as e:
-                    logger.error(f"[{name}] 异常: {e}")
-                    ok = False
+        for acc_idx, alias in enumerate(account_aliases):
+            if alias is not None:
+                print(f"\n===== 账号: {alias} =====")
+                qq = get_qq(alias)
+                override = build_login_override(alias, force_switch=force_switch)
+                runner.set_account_context(alias, qq)
 
-                total_runs += 1
-                if ok:
-                    total_success += 1
-                else:
-                    total_fail += 1
+                ok_start = runner.run_task("启动游戏", pipeline_override=override)
+                if not ok_start:
+                    notify_login_failure(runner, alias, qq)
+                    overall_ok = False
+                    print(f"✗ 启动/登录失败，跳过账号: {alias}")
+                    continue
+            else:
+                print("\n===== 使用当前账号 =====")
+                runner.set_account_context(None, None)
 
-                print(f"  {'✓' if ok else '✗'} {name}")
+            round_num = 0
+            while repeat == -1 or round_num < repeat:
+                round_num += 1
+                label = f"第 {round_num} 轮" + ("（无限）" if repeat == -1 else f"/{repeat}")
+                print(f"\n{'='*40}")
+                print(f"  {label}")
+                print(f"{'='*40}")
 
-            if (repeat == -1 or round_num < repeat) and interval and interval > 0:
-                print(f"\n等待 {interval} 秒...")
-                time.sleep(interval)
+                for name in task_names:
+                    try:
+                        ok = runner.run_task(name)
+                    except Exception as e:
+                        logger.error(f"[{name}] 异常: {e}")
+                        ok = False
+
+                    total_runs += 1
+                    if ok:
+                        total_success += 1
+                    else:
+                        total_fail += 1
+
+                    print(f"  {'✓' if ok else '✗'} {name}")
+
+                if (repeat == -1 or round_num < repeat) and interval and interval > 0:
+                    print(f"\n等待 {interval} 秒...")
+                    time.sleep(interval)
 
     except KeyboardInterrupt:
-        print(f"\n\n⚠️ 收到 Ctrl+C，停止循环")
+        print("\n\n⚠️ 收到 Ctrl+C，停止循环")
+        runner.stop()
+        overall_ok = False
     finally:
         runner.flush_notifications()
 
@@ -149,8 +201,9 @@ def cmd_run(args):
     print(f"  总计: {total_runs} 次执行，成功 {total_success}，失败 {total_fail}")
     print(f"{'='*40}")
 
+    if not overall_ok:
+        return 1
     return 0 if total_fail == 0 else 1
-
 
 # ============================================================
 #  设备管理
@@ -638,9 +691,30 @@ def _confirm_if_unlimited(box) -> bool:
 
 def _session_loop(box, notify=None, args=None):
     from core.session import run_session
+    from core.account_config import (
+        resolve_accounts, AccountConfigError, get_qq,
+    )
+    from core.account_flow import build_login_override
+    from dataclasses import replace
 
     if not _confirm_if_unlimited(box):
         return 1
+
+    try:
+        aliases, explicit = resolve_accounts(args.account if args else None)
+    except AccountConfigError as e:
+        print(f"错误: {e}")
+        return 1
+
+    if explicit:
+        if not aliases:
+            print("错误: 账号列表为空")
+            return 1
+        if not _check_account_startup(box):
+            return 1
+        accounts = aliases
+    else:
+        accounts = [None]
 
     vd_res = _parse_vd_res(args.vd_res) if (args and args.vd) else None
     runner = get_runner(
@@ -649,14 +723,47 @@ def _session_loop(box, notify=None, args=None):
         vd_res=vd_res,
         vd_app=args.vd_app if args else None,
     )
-    result = run_session(runner, box, notify=notify)
 
-    if result.stop_reason == "error":
-        return 2
-    if result.interrupted:
-        return 130
-    return 0 if result.ok else 1
+    overall_ok = True
+    for idx, alias in enumerate(accounts):
+        is_last = (idx == len(accounts) - 1)
+        current_box = box
 
+        if alias is not None:
+            qq = get_qq(alias)
+            print(f"\n===== 账号: {alias} (QQ:{qq}) =====")
+            runner.set_account_context(alias, qq)
+            runner.set_account_login_override(
+                build_login_override(alias, force_switch=True)
+            )
+        else:
+            runner.set_account_context(None, None)
+            runner.clear_account_login_override()
+
+        if not is_last and current_box.shutdown:
+            new_shutdown = [t for t in current_box.shutdown if t != "关闭游戏"]
+            if len(new_shutdown) != len(current_box.shutdown):
+                current_box = replace(current_box, shutdown=new_shutdown)
+                print("（非最后一个账号，跳过关闭游戏）")
+
+        result = run_session(runner, current_box, notify=notify)
+
+        if result.stop_reason == "error":
+            overall_ok = False
+        if result.interrupted:
+            overall_ok = False
+            runner.clear_account_login_override()
+            runner.clear_account_context()
+            break
+        if not result.ok:
+            overall_ok = False
+
+        runner.clear_account_login_override()
+        runner.clear_account_context()
+
+    if overall_ok:
+        return 0
+    return 1
 
 # ---------- session 子命令 ----------
 
@@ -774,35 +881,49 @@ def cmd_session_run(args):
     tcc = tc()
     cfg = get_config()
 
-    name, profile, task_names, err = _load_profile_or_tasks(args, cfg, tcc)
-    if err:
-        print(err)
-        return 1
+    has_temp = bool(args.startup or args.body or args.shutdown)
 
-    override = _session_overrides(args)
-    if not profile:
-        # 临时时间盒：位置参数就是 body
-        if args.all:
-            override["body"] = cfg.enabled_tasks()
+    if has_temp:
+        if args.task:
+            print("错误: 使用 -S/-B/-E 临时会话时，不能再传位置参数任务")
+            return 1
+        try:
+            box = _build_temp_session(args)
+        except Exception as e:
+            print(f"错误: 临时会话配置有误: {e}")
+            return 1
+        if not box.all_tasks:
+            print("错误: 临时会话没有任务，请至少指定 -S/-B/-E 之一")
+            return 1
+    else:
+        name, profile, task_names, err = _load_profile_or_tasks(args, cfg, tcc)
+        if err:
+            print(err)
+            return 1
+
+        override = _session_overrides(args)
+        if not profile:
+            if args.all:
+                override["body"] = cfg.enabled_tasks()
+            elif task_names:
+                override["body"] = task_names
         elif task_names:
             override["body"] = task_names
-    elif task_names:
-        override["body"] = task_names
 
-    cfg_dict = _build_session(name, override, profile)
+        cfg_dict = _build_session(name, override, profile)
 
-    errors = tcc.validate(cfg_dict, cfg.tasks.keys())
-    if errors:
-        print("错误: 时间盒配置有问题:")
-        for e in errors:
-            print(f"  - {e}")
-        return 1
+        errors = tcc.validate(cfg_dict, cfg.tasks.keys())
+        if errors:
+            print("错误: 时间盒配置有问题:")
+            for e in errors:
+                print(f"  - {e}")
+            return 1
 
-    try:
-        box = tc_finalize(cfg_dict)
-    except Exception as e:
-        print(f"错误: {e}")
-        return 1
+        try:
+            box = tc_finalize(cfg_dict)
+        except Exception as e:
+            print(f"错误: {e}")
+            return 1
 
     rc = _validate_tasks(box, cfg)
     if rc:
@@ -826,13 +947,45 @@ def cmd_session_run(args):
             print(f"当前状态: 会立即结束：{check.reason_label}{tail}")
         else:
             print("当前状态: 可以立即开始")
-        for w in tcc.warnings(cfg_dict):
-            print(f"⚠️ {w}")
+        for w in tcc.warnings({**cfg.tasks, **{}}):
+            pass
         print("\n（--dry-run：没有连接设备，也没有执行任何任务）")
         return 0
 
     return _session_loop(box, notify=box.notify, args=args)
+def _build_temp_session(args) -> "Session":
+    from core.session import Session
 
+    name = args.name if args.name else "临时会话"
+    return Session(
+        name=name,
+        startup=list(args.startup or []),
+        body=list(args.body or []),
+        shutdown=list(args.shutdown or []),
+        body_repeat=args.repeat,
+        notify=getattr(args, "notify", None),
+    )
+
+
+def _check_account_startup(box) -> bool:
+    """-q 指定账号时，校验 startup 是否包含启动游戏。"""
+    startup = list(box.startup or [])
+    body = list(box.body or [])
+
+    if "启动游戏" in startup:
+        return True
+
+    if "启动游戏" in body:
+        if box.body_repeat == 1:
+            print("警告: 启动游戏在 body 中且 body_repeat=1，建议放到 startup")
+            return True
+        print("错误: 指定了账号，但 startup 缺少“启动游戏”，且启动游戏在 body 中会重复执行。")
+        print("请改为: python mdf.py -q <账号> session run -S 启动游戏 -B ... -E ... -r ...")
+        return False
+
+    print("错误: 指定了账号，但 startup 缺少“启动游戏”，账号切换不会生效。")
+    print("请改为: python mdf.py -q <账号> session run -S 启动游戏 -B ... -E ... -r ...")
+    return False
 
 # ---------- 定时任务 ----------
 
@@ -936,6 +1089,12 @@ def build_parser() -> argparse.ArgumentParser:
         "-D", "--device", default=None, metavar="设备",
         help="设备别名 / IP:端口 / USB 序列号。"
             "不指定则按 settings.default_device → devices.yaml default → adb 自动发现 的顺序确定"
+    )
+
+    parser.add_argument(
+        "-q", "--account", default=None, metavar="账号/列表",
+        help="accounts.yaml 里的账号别名或列表别名；"
+             "不是 quiet。不指定时：已登录直接用当前，未登录用 settings.default_account"
     )
 
     parser.add_argument(
@@ -1058,6 +1217,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_sess_run.add_argument("--dry-run", action="store_true", help="只试算，不连设备")
     _add_body_repeat_arg(p_sess_run)
     p_sess_run.set_defaults(func=cmd_session_run)
+
+    p_sess_run.add_argument(
+        "-S", "--startup", action="append", default=[], metavar="任务",
+        help="启动阶段任务（只跑一次），可重复；出现 -S/-B/-E 即视为临时会话"
+    )
+    p_sess_run.add_argument(
+        "-B", "--body", action="append", default=[], metavar="任务",
+        help="循环阶段任务，可重复"
+    )
+    p_sess_run.add_argument(
+        "-E", "--shutdown", action="append", default=[], metavar="任务",
+        help="关闭阶段任务（只跑一次），可重复"
+    )
 
     return parser
 

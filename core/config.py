@@ -243,6 +243,19 @@ class Config:
             or None
         )
 
+        # ---- 账号 ----
+        self.default_account = (
+            self.raw.get("default_account", "").strip() or None
+        )
+        try:
+            self.login_max_attempts = int(self.raw.get("login_max_attempts", "2"))
+        except ValueError:
+            self.login_max_attempts = 2
+        try:
+            self.login_retry_delay = float(self.raw.get("login_retry_delay", "5"))
+        except ValueError:
+            self.login_retry_delay = 5.0
+
         # ---- 全局参数 ----
         try:
             self.base_tolerance = int(self.raw.get("base_tolerance", "5"))

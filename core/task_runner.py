@@ -206,6 +206,11 @@ class TaskRunner:
             secret=self.cfg.secret,
         )
 
+        self.account_alias: str | None = None
+        self.account_qq: str | None = None
+
+        self._account_login_override: dict | None = None
+
         self._current = None
         self._start_time = 0
         self._captured = []
@@ -359,9 +364,15 @@ class TaskRunner:
         merged: dict[str, dict] = {}
         for node, fields in self._coord_override.items():
             merged[node] = dict(fields)
+
+        if self._account_login_override:
+            for node, fields in self._account_login_override.items():
+                merged.setdefault(node, {}).update(fields)
+
         if user_override:
             for node, fields in user_override.items():
                 merged.setdefault(node, {}).update(fields)
+
         return merged
 
     # ---- 任务回调 ----
@@ -393,8 +404,15 @@ class TaskRunner:
 
         logger.info(f"===== 执行任务: {task_name} (entry={entry}) =====")
         merged = self._merge_override(pipeline_override)
-        job = self.tasker.post_task(entry, pipeline_override=merged)
-        job.wait()
+        try:
+            job = self.tasker.post_task(entry, pipeline_override=merged)
+            job.wait()
+        except KeyboardInterrupt:
+            self.stop()
+            logger.warning(f"[任务] 收到中断，已请求停止: {task_name}")
+            self._current = None
+            self._stop_checker = None
+            raise
 
         elapsed = time.time() - self._start_time
 
@@ -414,6 +432,37 @@ class TaskRunner:
         self._stop_checker = None
         return success
 
+    def run_entry(
+        self,
+        entry: str,
+        pipeline_override=None,
+        watch_nodes=None,
+    ) -> tuple[bool, list[dict]]:
+        """直接跑一个 Pipeline 入口，返回 (success, captured)。"""
+        self._current = {"watch_nodes": watch_nodes}
+        self._captured = []
+        self._result = None
+        self._start_time = time.time()
+        self._stop_checker = None
+        self._should_stop = False
+        self._reco_captured_nodes = set()
+
+        merged = self._merge_override(pipeline_override)
+        try:
+            job = self.tasker.post_task(entry, pipeline_override=merged)
+            job.wait()
+            success = bool(job.succeeded)
+        except KeyboardInterrupt:
+            self.stop()
+            success = False
+        finally:
+            captured = list(self._captured)
+            self._current = None
+            self._stop_checker = None
+
+        logger.info(f"[run_entry] {entry} 成功={success}")
+        return success, captured
+
     def run_raw(self, entry: str, pipeline_override=None, watch_nodes=None):
         """直接跑一个 Pipeline 入口，不查 config.TASKS。用于测试、临时任务。"""
         self._current = {"watch_nodes": watch_nodes}
@@ -426,8 +475,12 @@ class TaskRunner:
 
         t0 = time.time()
         merged = self._merge_override(pipeline_override)
-        job = self.tasker.post_task(entry, pipeline_override=merged)
-        job.wait()
+        try:
+            job = self.tasker.post_task(entry, pipeline_override=merged)
+            job.wait()
+        except KeyboardInterrupt:
+            self.stop()
+            raise
         elapsed = time.time() - t0
         logger.info(f"[run_raw] {entry} 耗时 {elapsed:.2f}s")
 
@@ -439,14 +492,29 @@ class TaskRunner:
     def _notify(self, task, success, elapsed):
         """发送钉钉通知。elapsed 暂未使用，保留以便未来在通知里显示耗时。"""
         status = "成功" if success else "异常"
-        base_title = f"{task['label']} - {status}"
 
-        # title 第二行：从 headline 字段提取关键摘要（手机通知栏可显示两行）
+        account_prefix = ""
+        account_line = ""
+        if self.account_qq:
+            if self.account_alias:
+                account_prefix = f"[{self.account_alias}] "
+                account_line = f"QQ:{self.account_qq}"
+            else:
+                account_prefix = "[当前账号] "
+                account_line = f"账号:{self.account_qq}"
+
+        base_title = f"{account_prefix}{task['label']} - {status}"
+
         headline = self._format_headline()
-        title = f"{base_title}\n{headline}" if headline else base_title
+        parts = []
+        if account_line:
+            parts.append(account_line)
+        if headline:
+            parts.append(headline)
+
+        title = f"{base_title}\n{' ｜ '.join(parts)}" if parts else base_title
 
         content = self._format_captured() if self._captured else "（无捕获内容）"
-        # 正文标题用 base_title（不含 headline），通知栏摘要和正文标题分离
         self.notifier.send(title, formatter.simple(base_title, content))
 
     # ---- watch_nodes 解析与格式化 ----
@@ -541,6 +609,29 @@ class TaskRunner:
 
         return " ｜ ".join(lines)
 
+    # ---------- 账号控制 ----------
+    def set_account_context(self, alias: str | None, qq: str | None):
+        self.account_alias = alias
+        self.account_qq = str(qq) if qq else None
+
+    def clear_account_context(self):
+        self.account_alias = None
+        self.account_qq = None
+
+    def set_account_login_override(self, override: dict | None):
+        self._account_login_override = override
+
+    def clear_account_login_override(self):
+        self._account_login_override = None
+
+    def stop(self):
+        """请求 Maa 停止当前任务，用于 Ctrl+C。"""
+        try:
+            self.tasker.post_stop()
+            logger.info("[stop] 已请求停止当前任务")
+        except Exception as e:
+            logger.warning(f"[stop] post_stop 失败: {e}")
+
     # ---- 生命周期 ----
 
     def flush_notifications(self):
@@ -602,3 +693,4 @@ def get_runner(
             vd_app=vd_app,
         )
     return _runners[key]
+

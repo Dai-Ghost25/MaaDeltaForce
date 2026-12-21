@@ -1,0 +1,15 @@
+accounts:
+  大号:
+    qq: "2407240632"
+    description: "大号，主用"
+  小号:
+    qq: "3411351495"
+    description: "小号"
+  friend_a:
+    qq: "111222333"
+    description: "朋友A"
+
+lists:
+  个人号: [大号, 小号]
+  all_friends: [friend_a]
+  test: [小号]

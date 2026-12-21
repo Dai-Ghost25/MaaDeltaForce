@@ -49,62 +49,107 @@
         "action":"Click",
         "timeout":20000,
         "pre_delay":1500,
-        "post_delay":1500,
+        "post_delay":3000,
         "next":[
-            "QQ点击同意",
-            // "切换账号",
+            "同意霸王条款",
+            "切换账号",
             "进入烽火地带",
             "QQ登录"
         ]
     },
+    //切换账号
+    "退出当前账号":{
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "next": [
+            "点击设置-切换账号"
+        ]
+    },
+    "点击设置-切换账号":{
+        "recognition": "OCR",
+        "expected": "设置",
+        "roi": [1229, 45, 37, 21],
+        "action": "Click",
+        "next":[
+            "退出登录"
+        ]
+    },
+    "退出登录":{
+        "recognition": "OCR",
+        "expected": "退出登录",
+        "roi": [1128, 655, 78, 23],
+        "action": "Click",
+        "next":[
+            "确认退出登录"
+        ]
+    },
+    "确认退出登录":{
+        "recognition": "OCR",
+        "expected": "确认",
+        "roi": [773, 480, 48, 26],
+        "_adapt":{
+            "x":"center",
+            "y":"none"
+        },
+        "action": "Click",
+        "post_delay": 10000,
+        "next":[
+            "同意霸王条款"
+        ]
+    },
+    "同意霸王条款":{
+        "recognition":"OCR",
+        "expected": "我已",
+        "roi":[343,601,33,31],
+        "target_offset":[-30,0,-10,-10], 
+        "action":"Click",
+        "next":[
+            "QQ登录"
+        ]
+    },
+
+
+
+
     "切换账号":{
         "recognition":"OCR",
         "expected": "切换账号",
-        "roi":[547, 622, 55, 18],//建议改为全屏识别
+        // "roi":[547, 622, 55, 18],//建议改为全屏识别
         "action":"Click",
         "next":[
-            "123456789"
+            "选择目标QQ账号"
         ]
     },
-    "123456789":{//QQ号建议改为上层系统控制
+    "选择目标QQ账号":{
         "recognition":"OCR",
-        "expected": "123456789",
-        "roi":[75, 507, 80, 186],
+        "expected": "",
+        // "roi":[75, 507, 80, 186],
         "action":"Click",
         "next":[
-            "QQ点击同意"
+            "同意授权"
         ]
     },
-    "选择QQ：123456789":{
-        "recognition":"OCR",
-        "expected": "123456789",
-        "roi":[75, 507, 80, 186],
-        "action":"Click",
-        "next":[
-            "QQ点击同意"
-        ]
-    },
-    "QQ点击同意":{//建议改为全屏识别
+    "同意授权":{//建议改为全屏识别
         "recognition":"OCR",
         "expected": "同意",
-        "roi":[613,555,48,32],
+        "roi":[0,500,1270,210],
         "action":"Click",
+        "post_delay": 2000,
         "next":[
-            "QQ再次同意"
-        ]
-    },
-    "QQ再次同意":{//建议改为全屏识别
-        "recognition":"OCR",
-        "expected": "同意",
-        "roi":[613,538,48,32],
-        "action":"Click",
-        "post_delay": 5000,
-        "timeout":50000,
-        "next":[
+            "同意授权",
+            "登录授权完成",
             "[JumpBack]存在未下载的资源",
             "你已经在[长弓溪谷-常规]中",
             "进入烽火地带"
         ]
+    },
+    "登录授权完成": {
+        "recognition": "DirectHit",
+        "action": "DoNothing",
+        "anchor": { "打开游戏锚点": "" },
+        "post_delay": 5000,
+        "timeout":50000,
+        "next": ["进入烽火地带"]
     },
     "进入烽火地带":{
         "recognition":"OCR",
@@ -114,9 +159,9 @@
         "timeout":50000,
         "next":[
             "进入烽火地带",
+            "识别改枪台为主页",
             "[JumpBack]关闭广告",
-            "[JumpBack]存在未下载的资源",
-            "识别改枪台为主页"
+            "[JumpBack]存在未下载的资源"
         ]
     },
     // "关闭广告":{
